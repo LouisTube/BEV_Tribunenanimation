@@ -40,6 +40,8 @@ git clone -b claude/focused-volta-ug5jmb https://github.com/LouisTube/BEV_Tribun
 
 `-b …` ist wichtig: Die Plattform liegt auf diesem Branch. Auf `main` steht bisher nur eine leere README. Sobald der Branch übernommen ist, entfällt der Zusatz.
 
+Das Projekt ist auf GitHub nicht öffentlich. Git fragt deshalb beim ersten Mal nach der Anmeldung mit einem GitHub-Konto, das Zugriff hat.
+
 **Ohne Git:** auf GitHub oben links von `main` auf `claude/focused-volta-ug5jmb` umschalten, dann „Code“, „Download ZIP“, und die Datei entpacken.
 
 ### 3. In den Projektordner wechseln
