@@ -1,3 +1,6 @@
+import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { HOUR, START, setup } from './helpers.js';
 
@@ -323,5 +326,23 @@ describe('Verwaltung', () => {
     expect((await act('PUT', '/settings', { erfunden: '1' })).status).toBe(400);
     expect((await act('PUT', '/settings', { __proto__: '1', home_header: 'Hallo' })).status).toBe(200);
     expect((await s.call('GET', '/api/program')).body.settings.home_header).toBe('Hallo');
+  });
+});
+
+describe('Fertige Seiten', () => {
+  it('liefert sie gepackt, mit Schutz-Headern und nichts außerhalb des Ordners', async () => {
+    const dist = mkdtempSync(join(tmpdir(), 'bev-'));
+    mkdirSync(join(dist, 'assets'));
+    for (const f of ['index.html', 'intern.html', 'assets/a-1.js', 'assets/a-1.js.br']) writeFileSync(join(dist, f), f);
+    const web = await setup({ dist });
+    const get = (url, headers) => web.call('GET', url, undefined, { headers });
+    expect(await get('/')).toMatchObject({ status: 200, body: 'index.html', headers: { 'cache-control': 'no-cache', 'x-frame-options': 'DENY' } });
+    expect((await get('/bestellung')).body).toBe('index.html');
+    expect((await get('/intern')).body).toBe('intern.html');
+    expect((await get('/admin/login')).headers.location).toBe('/intern');
+    expect((await get('/assets/a-1.js', { 'accept-encoding': 'br' })).headers).toMatchObject({ 'content-encoding': 'br', 'cache-control': 'public, max-age=31536000, immutable' });
+    expect((await get('/..%2f..%2fetc%2fpasswd')).status).toBeGreaterThanOrEqual(400);
+    expect((await get('/gibt-es-nicht')).status).toBe(404);
+    await web.app.close();
   });
 });

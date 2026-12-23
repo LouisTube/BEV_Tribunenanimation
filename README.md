@@ -1,82 +1,86 @@
-# BEV Sitzplatzreservierung in 3D
+# BEV Ticketreservierung
 
-Besucherinnen und Besucher wählen ihren Platz direkt im Saal: Kamerafahrt, Platzwahl auf der Tribüne,
-Blick vom Sitz zur Bühne, Angaben, Ticket. Gebaut mit Three.js und Vite, ohne weiteres Framework.
+Karten reservieren im 3D-Theatersaal, dazu Verwaltung, Vorverkauf und Abendkasse. Funktionsumfang wie
+`ticket.buehnenersatzverkehr.de`, eigener Server, keine fremden Dienste.
 
-**Stand:** Testversion für localhost. Es gibt keinen Server, es wird nichts verschickt.
+**Stand:** Testversion für localhost. Es wird keine Mail verschickt und nichts ist öffentlich.
 
 ## Starten
+
+Voraussetzung ist Node ab Version 22.13.
 
 ```bash
 npm install
 npm run dev
 ```
 
-Danach <http://localhost:5173> öffnen. `npm test` prüft Sitzplan, Buchungslogik, Kamerafahrten und Build, `npm run build` erzeugt `dist/`.
+- Ticketseite: <http://localhost:5173>
+- Interner Bereich: <http://localhost:5173/intern>
 
-## Sitzreihen ändern
+Beim ersten Start entstehen Beispieldaten und die Zugänge `verwaltung`, `vorverkauf` und `kasse`. **Das Passwort steht nur dieses eine Mal
+im Terminal.** Neu setzen geht jederzeit:
 
-Alle Reihen stehen in `src/data/hall.json`. Saal, Saalplan und Belegung bauen sich daraus auf.
-
-```json
-{ "label": "K", "type": "cinema", "seats": "1-4, _2, 5-21" }
+```bash
+npm run zugang -- verwaltung admin
 ```
 
-- `seats`: Bereiche und einzelne Plätze. `_2` lässt zwei Sitzbreiten Gang frei
-- `type`: `cinema` (blauer Kinosessel auf der Tribüne) oder `chair` (Stuhl auf dem Hallenboden)
-- `blocked`: Plätze außerhalb des Verkaufs, `wheelchair`: Rollstuhlplätze (nur auf Anfrage)
-- `offset`: rückt eine Reihe um Sitzbreiten ein, wie Reihe A
-- Reihenfolge: von der Bühne nach hinten
+Die Rollen heißen `admin`, `presale` und `pos`, mit `loeschen` statt einer Rolle verschwindet der Zugang.
 
-Die Reihen entsprechen der Sitzplanvorlage aus `ticket.buehnenersatzverkehr.de/app/seating` (Stand 23.12.2026):
-Reihe A mit 19, B bis J mit 23, K und L mit 21 Plätzen, zusammen 268. Zwischen Platz 4 und 5 liegt der Aufgang. Gesperrt ist der Block mit den Plätzen 1 bis 4,
-Rollstuhlplätze sind A1 bis A6. Vergebene Plätze stehen in `src/data/bookings.json`. Ein Test vergleicht jeden Platz mit
-`test/ticketseite-layout.json`. Wird der Plan bewusst geändert, muss diese Datei mitgeändert werden.
+Testmails (Bestätigungscode, Karten, Storno) liegen als Textdateien in `data/outbox/`. Zurück auf Anfang: Server beenden, Ordner `data/` entfernen.
 
-> Für einzelne Vorstellungen kann im Ticketsystem ein abweichender Plan hinterlegt sein. Er kommt dort von
-> `api.buehnenersatzverkehr.de` und ist hier nicht berücksichtigt.
+`npm test` prüft Buchungslogik, Rechte, Eingaben, Sitzplan, Kamerafahrten und Build.
+`npm run build` und `npm start` starten die fertige Fassung auf <http://localhost:3000>.
 
-## Echte Buchungen anbinden
+## Wer kann was
 
-`src/store.js` ist die einzige Stelle mit Buchungslogik.
+| | Kunde | Vorverkauf | Abendkasse | Verwaltung |
+| --- | --- | --- | --- | --- |
+| Freie Plätze buchen | bis 14, mit Bestätigung per E-Mail | bis 14, sofort gültig | bis 14, sofort gültig | unbegrenzt, sofort gültig |
+| Rollstuhl- und Hörplätze | Anfrage | nein | ja | ja |
+| Gesperrte Plätze | nein | nein | nein | ja |
+| Stornieren | selbst bis 12 Stunden vorher | nein | ja, danach mit einem Drittel Gebühr | wie Abendkasse |
+| Kassieren | | | ja | nein |
+| Plätze umsetzen, Kundendaten ändern | | | nein | ja |
+| Events, Termine, Preise, Sitzpläne, Texte | | | | ja |
 
-- Belegte Plätze: `createStore({ booked: new Set(['D-9', …]) })` in `src/main.js` statt `bookedFrom(hall, bookings)`
-- Das bestehende System kennt dafür `app/ticket/getSeatsTaken/<Vorstellung>` (belegte Plätze, dort als `D9` geschrieben)
-- Reservieren: `reserve({ name, email })` durch den Aufruf des Servers ersetzen. Der Server muss selbst prüfen,
-  ob die Plätze noch frei sind. Meldet er einen Konflikt, zeigt das Formular die Fehlermeldung an.
+Der Onlineverkauf endet 15 Minuten vor Beginn. Unbestätigte Bestellungen verfallen nach 60 Minuten (Einstellungen).
 
-## Sicherheit vor dem Livegang
+## Sitzplan
 
-Der Build trägt eine Inhaltsrichtlinie (CSP) im HTML, siehe `vite.config.js`: nur eigene Dateien, keine eingebetteten Skripte oder
-Styles. Spricht die Seite später mit einem Server unter anderer Adresse, muss diese dort in `connect-src` stehen.
+Pläne malt die Verwaltung je Termin (Events → Termin → Sitzplan). Die Vorlage steht in `src/data/hall.json`, eine Zeichenkette je Reihe mit 27 Feldern:
+`.` kein Platz, `1` Stammbestuhlung, `2` Nachbestuhlung, `3` Rollstuhlplatz, `4` gesperrt, `5` Hörgeschädigtenplatz. Gezählt wird je Reihe von Platz 1 an,
+Lücken zählen nicht mit. 3D-Saal, Saalplan und Kasse bauen sich daraus auf. Sobald Karten verkauft sind, lassen sich nur noch Kategorien freier Plätze ändern.
 
-Diese Angaben kann nur der Webserver mitschicken:
+Die Vorlage entspricht dem Saalplan vom 23.12.2026: 268 Plätze, Aufgang zwischen 4 und 5, Block 1 bis 4 gesperrt, Rollstuhlplätze A1 bis A6.
+Ein Test vergleicht jeden Platz mit `test/ticketseite-layout.json`.
 
-```
-Content-Security-Policy: frame-ancestors 'self'
-X-Content-Type-Options: nosniff
-Referrer-Policy: strict-origin-when-cross-origin
-Strict-Transport-Security: max-age=31536000
-```
+## Sicherheit
 
-Wird die Seite in eine andere Domain eingebettet, gehört diese zu `frame-ancestors`.
+- Plätze, Preise, Fristen und Rechte prüft nur der Server. Ein eindeutiger Index in der Datenbank verhindert doppelt verkaufte Plätze
+- Passwörter mit scrypt, Sitzungen als HttpOnly-Cookie (in der Datenbank nur der Hash), 12 Stunden gültig, Anmeldeversuche begrenzt
+- Jede Eingabe hat ein festes Schema, unbekannte Felder werden abgelehnt. Eingegebener Text wird nie als HTML ausgegeben
+- Schreibende Anfragen nimmt der Server nur von der eigenen Seite an (CSRF), Inhaltsrichtlinie (CSP) ohne eingebettete Skripte
+- Live-Updates enthalten nur Platznummern, keine Namen
+- Der Link zu einer Bestellung enthält eine zufällige Kennung hinter dem `#`, sie erscheint nicht in Serverprotokollen
 
-Alles im Browser lässt sich umgehen. Der Buchungsserver muss deshalb selbst:
+## Vor dem Livegang
 
-- Plätze prüfen: vorhanden, nicht gesperrt, noch frei, höchstens die erlaubte Anzahl, Rollstuhlplätze nur als Anfrage.
-  Prüfen und Buchen in einem Schritt, sonst bekommen zwei Leute denselben Platz
-- Name und E-Mail prüfen (Länge, Format, keine Zeilenumbrüche) und in E-Mails und Verwaltung als Text ausgeben
-- die Reservierungsnummer vergeben und sie allein nicht als Zugang zur Buchung gelten lassen
-- Anfragen begrenzen und gegen fremde Seiten absichern (CSRF)
-- bei der Belegung nur Platznummern ausgeben, keine Namen
+Noch nicht ausgerollt. Dafür fehlen:
+
+1. In den Einstellungen: Impressum, Datenschutzerklärung, AGB und Kontakt-E-Mail. Danach Testbetrieb ausschalten
+2. Echte Events, Termine und Preise statt der Beispiele. Mit `NODE_ENV=production` legt der Server keine Beispieldaten an
+3. `.env` nach `.env.example`: Adresse mit https, Mailserver, `TRUST_PROXY`
+4. Webserver mit https davor. Für die Live-Belegung unter `/api/shows/*/live` dort das Puffern abschalten
+5. Tägliche Sicherung von `data/bev.sqlite` (`sqlite3 data/bev.sqlite ".backup kopie.sqlite"`) und eine Frist, nach der alte Bestellungen gelöscht werden
 
 ## Aufbau
 
-| Datei | Aufgabe |
+| Ordner | Aufgabe |
 | --- | --- |
-| `src/seating.js` | liest die Saaldatei, berechnet Positionen, liest die Belegung |
-| `src/store.js` | Auswahl und Reservierung |
-| `src/scene/` | Raum, Bühne mit LED-Wand, Sitze, Licht, Kamera |
-| `src/ui/` | Bedienfeld und Saalplan |
-| `public/greta-led.webp` | Motiv auf der LED-Wand, austauschbar |
-| `docs/konzept.md` | Gestaltungsentscheidungen |
+| `server/booking.js` | Buchungslogik: Plätze, Preise, Fristen, Storno, Kasse |
+| `server/routes-*.js`, `schema.js` | Schnittstelle und Eingabeprüfung |
+| `shared/` | Sitzplanformat, Status, Einstellungen für Server und Browser |
+| `src/main.js`, `src/ui/` | Kundenbereich |
+| `src/scene/` | 3D-Saal: Raum, Bühne, Sitze, Licht, Kamera |
+| `src/intern/` | Verwaltung und Abendkasse, ohne 3D |
+| `docs/konzept.md` | Gestaltungs- und Entwurfsentscheidungen |

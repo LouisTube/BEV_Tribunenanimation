@@ -14,11 +14,11 @@ export const HOUR = 3_600_000;
 const PASSWORD = await hashPassword('ein langes Passwort'); // absichtlich teuer, deshalb nur einmal
 
 /** Server mit einem Termin am 5. März 2027 um 19:30 Uhr. `clock.now` lässt sich verstellen. */
-export async function setup({ users = [] } = {}) {
+export async function setup({ users = [], dist } = {}) {
   const clock = { now: START - 10 * 24 * HOUR };
   const db = openDb();
   const mail = [];
-  const app = await buildApp({ db, config: { production: true, publicUrl: ORIGIN, trustProxy: true }, now: () => clock.now, mailer: async (m) => { if (m.to) mail.push(m); } });
+  const app = await buildApp({ db, config: { production: true, publicUrl: ORIGIN, trustProxy: true }, now: () => clock.now, dist, mailer: async (m) => { if (m.to) mail.push(m); } });
   db.run("INSERT INTO events (slug, name, is_live) VALUES ('greta', 'Greta', 1)");
   for (const [name, price, category] of [['Normal', 1500, 1], ['Ermäßigt', 1000, 1], ['Rolli', 900, 3]]) db.run('INSERT INTO ticket_types (event_id, name, price, category) VALUES (1, ?, ?, ?)', name, price, category);
   db.run("INSERT INTO shows (event_id, name, date, entry, start, end, starts_at) VALUES (1, 'Premiere', '2027-03-05', '18:30', '19:30', '22:00', ?)", START);

@@ -3,7 +3,7 @@
 **Zweck.** Besucherinnen und Besucher von „Greta – Faust ohne Faust“ suchen ihren Platz dort aus, wo er
 wirklich ist: im Saal. Die neue Oberfläche ersetzt später `ticket.buehnenersatzverkehr.de/app/seating`.
 
-**Ablauf.** Ankommen (Kamerafahrt durch den Saal) → Plätze wählen → Angaben → Ticket.
+**Ablauf.** Ankommen (Kamerafahrt durch den Saal) → Termin → Plätze → Angaben → Prüfen → Ticket.
 Der Ablauf wird als Linienverlauf der „Theaterlinie 49“ gezeigt, weil er tatsächlich eine Folge von Halten ist.
 
 **Raum.** Abstrahiert nach den Fotos: ansteigende Tribüne mit blauen Kinosesseln, Stuhlreihe davor,
@@ -28,4 +28,19 @@ und der humanistischen Schrift im CI-Blatt nahe. Wird lokal ausgeliefert.
 (b) Three.js mit Vite und reinem JavaScript: klein, leicht in ein bestehendes System einzubetten. **Gewählt.**
 (c) Modell aus Blender: schöner im Detail, aber Reihen wären nicht mehr datengetrieben.
 
-**Grenzen dieser Version.** Kein Server, keine Zahlung. Belegung ist erzeugt, Reservierungen liegen im Browser.
+**Plattform.** Ein kleiner Server (Node, Fastify) mit SQLite-Datei statt mehrerer Dienste: Ein Theater mit einigen hundert
+Plätzen je Termin braucht nicht mehr, und Sicherung heißt eine Datei kopieren. Plätze, Preise, Fristen und Rechte entscheidet nur der Server.
+Verwaltung und Abendkasse laufen ohne 3D, damit sie auch auf alten Rechnern schnell sind.
+
+**Bewusst anders als die bisherige Ticketseite.**
+
+| Bisher | Hier | Grund |
+| --- | --- | --- |
+| Beschreibungen als HTML | Text mit Absätzen, Listen, **fett**, *kursiv* | kein fremder Code auf der Seite |
+| unbestätigte Bestellungen | verfallen nach 60 Minuten (einstellbar) | sonst blockieren sie Plätze |
+| Bild-Captcha | Rechenaufgabe im Hintergrund | barrierefrei, kein Drittanbieter |
+| drei Anmeldeseiten | eine unter `/intern`, die alten Adressen leiten weiter | gleiche Zugänge, weniger Wege |
+| „Neue Bestellung“ an der Kasse unfertig | vollständig, mit Kassieren in einem Schritt | wird am Abend gebraucht |
+
+**Grenzen dieser Version.** Keine Onlinezahlung (bezahlt wird an der Abendkasse, wie bisher). Zugänge legt man auf dem Server an.
+Termine, Preise und Texte sind Beispiele. Noch nicht auf einem Server ausgerollt.

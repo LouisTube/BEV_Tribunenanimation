@@ -19,10 +19,12 @@ const CSP = [
   "base-uri 'none'", "form-action 'none'", "frame-ancestors 'none'", "require-trusted-types-for 'script'",
 ].join('; ');
 
+const DIST = fileURLToPath(new URL('../dist', import.meta.url));
+
 /** Adressen der bisherigen Ticketseite führen weiter ans richtige Ziel. */
 const REDIRECTS = { '/app/home': '/', '/app': '/', '/admin': '/intern', '/admin/login': '/intern', '/pos': '/intern', '/pos/login': '/intern', '/presale': '/intern', '/presale/login': '/intern' };
 
-export async function buildApp({ db, config, now = Date.now, mailer, captcha = createCaptcha({ now }), logger = false }) {
+export async function buildApp({ db, config, now = Date.now, mailer, captcha = createCaptcha({ now }), logger = false, dist = DIST }) {
   const app = Fastify({
     logger: logger && { level: 'warn' }, // einzelne Anfragen (Stufe „info“) bleiben unprotokolliert
     trustProxy: config.trustProxy,
@@ -83,14 +85,12 @@ export async function buildApp({ db, config, now = Date.now, mailer, captcha = c
   await app.register(staffRoutes, { prefix: '/api/staff', ...context });
 
   for (const [from, to] of Object.entries(REDIRECTS)) app.get(from, (req, reply) => reply.redirect(to, 302));
-  const dist = fileURLToPath(new URL('../dist', import.meta.url));
-  const built = existsSync(dist);
-  if (built) {
+  if (existsSync(dist)) {
     await app.register(serveStatic, {
       root: dist,
       preCompressed: true,
       cacheControl: false,
-      setHeaders: (res, path) => res.setHeader('cache-control', path.includes('/assets/') ? 'public, max-age=31536000, immutable' : 'no-cache'),
+      setHeaders: (reply, path) => reply.header('cache-control', path.includes('/assets/') ? 'public, max-age=31536000, immutable' : 'no-cache'),
     });
     app.get('/bestellung', (req, reply) => reply.sendFile('index.html'));
     app.get('/intern', (req, reply) => reply.sendFile('intern.html'));

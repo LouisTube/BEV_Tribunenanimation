@@ -10,6 +10,7 @@ const bookingServer = {
   async configureServer(vite) {
     if (process.env.VITEST) return;
     process.env.TZ = 'Europe/Berlin';
+    process.env.PUBLIC_URL ||= 'http://localhost:5173'; // Links in den Testmails
     const { openServer } = await import('./server/open.js');
     const { app } = await openServer();
     await app.ready();
