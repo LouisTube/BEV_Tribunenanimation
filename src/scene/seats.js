@@ -3,7 +3,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { LAYOUT } from '../seating.js';
 import { rod, softBox } from './geometry.js';
 import { iconTexture, labelAtlas, seatBackTexture } from './textures.js';
-import { WHEELCHAIR } from '../ui/dom.js';
+import { HEARING, WHEELCHAIR } from '../ui/dom.js';
 
 const UP = THREE.MathUtils.degToRad(74);
 const DOWN = THREE.MathUtils.degToRad(4);
@@ -187,7 +187,8 @@ export class Seats {
 
     this.#addArms(hall, armMaterial);
     this.#addLabels(hall);
-    this.#addWheelchairIcons(hall);
+    this.#addIcons(hall.seats.filter((s) => s.wheelchair), WHEELCHAIR);
+    this.#addIcons(hall.seats.filter((s) => s.hearing), HEARING);
     this.#addPickBoxes(hall);
 
     this.states = new Map(
@@ -256,15 +257,14 @@ export class Seats {
     this.group.add(mesh);
   }
 
-  #addWheelchairIcons(hall) {
-    const seats = hall.seats.filter((s) => s.wheelchair);
+  #addIcons(seats, path) {
     if (!seats.length) return;
     const geo = new THREE.PlaneGeometry(0.17, 0.17).rotateY(Math.PI).rotateX(RECLINE * 0.7);
     const mat = new THREE.MeshBasicMaterial({
-      map: iconTexture(WHEELCHAIR), transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2,
+      map: iconTexture(path), transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2,
     });
     const icons = new THREE.InstancedMesh(geo, mat, seats.length);
-    seats.forEach((s, i) => icons.setMatrixAt(i, M.makeTranslation(s.x, s.y + 0.67, s.z + 0.104)));
+    seats.forEach((s, i) => icons.setMatrixAt(i, (s.type === 'chair' ? M.makeTranslation(s.x, s.y + 0.67, s.z + 0.104) : M.makeTranslation(s.x, s.y + 0.86, s.z + 0.03))));
     icons.renderOrder = 2;
     this.group.add(icons);
   }
@@ -287,7 +287,8 @@ export class Seats {
 
   target(id) {
     let status = this.statusOf(id);
-    if (status === 'free' && this.hall.byId.get(id).wheelchair) status = 'wheelchair';
+    const seat = this.hall.byId.get(id);
+    if (status === 'free' && (seat.wheelchair || seat.hearing)) status = 'wheelchair';
     return this.hovered === id ? { ...LOOK[status], ...HOVER[status] } : LOOK[status];
   }
 

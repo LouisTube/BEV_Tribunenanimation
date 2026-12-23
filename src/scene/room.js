@@ -88,6 +88,7 @@ export function createRoom(hall) {
 
   // Tribünenbau
   const cinemaRows = hall.rows.filter((r) => r.type !== 'chair');
+  if (!cinemaRows.length) cinemaRows.push({ y: LAYOUT.firstRowY, z: LAYOUT.firstRowZ, seats: hall.rows[0].seats }); // leere Tribüne
   const xs = cinemaRows.flatMap((r) => r.seats.map((s) => s.x));
   const left = Math.min(...xs) - 0.95;
   const right = Math.max(...xs) + 0.95;
@@ -97,7 +98,7 @@ export function createRoom(hall) {
   cinemaRows.forEach((r, i) => {
     const z0 = r.z - 0.52;
     const depth = standBack - z0;
-    const rise = i === 0 ? r.y : LAYOUT.rowRise;
+    const rise = i === 0 ? r.y : r.y - cinemaRows[i - 1].y;
     fine.add(mat.deck, box(right - left, rise, depth, (left + right) / 2, r.y - rise / 2, z0 + depth / 2, 0.5));
     fine.add(mat.alu, box(right - left, 0.035, 0.03, (left + right) / 2, r.y - 0.012, z0 - 0.012));
     // Seitentreppe mit Stufenlicht in der Hausfarbe

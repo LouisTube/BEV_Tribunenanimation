@@ -11,10 +11,10 @@ import { createStage } from './stage.js';
 
 /**
  * Baut den Saal auf und hält ihn mit dem Buchungszustand im Gleichklang.
- * Ereignisse: onHover(id, x, y), onPick(id), onReady().
+ * `image` ist das erste Motiv der LED-Wand. Ereignisse: onHover(id, x, y), onPick(id), onReady().
  */
-export function createScene(container, store, { onHover, onPick, onReady, lockQuality = false }) {
-  const { hall } = store;
+export function createScene(container, store, { image, onHover, onPick, onReady, lockQuality = false }) {
+  let { hall } = store;
   const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
   const renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: 'high-performance' });
   renderer.toneMapping = THREE.NeutralToneMapping;
@@ -29,12 +29,13 @@ export function createScene(container, store, { onHover, onPick, onReady, lockQu
   scene.background = new THREE.Color('#050507');
   scene.fog = new THREE.FogExp2('#0a090d', 0.012);
 
-  const room = createRoom(hall);
-  const seats = new Seats(hall);
+  let room = createRoom(hall);
+  let seats = new Seats(hall);
   seats.statusOf = store.status;
   const lights = createLights();
   let imageReady = false;
-  const stage = createStage(`${import.meta.env.BASE_URL}greta-led.webp`, { onReady: () => { imageReady = true; } });
+  const stage = createStage();
+  stage.led.show(image).then(() => { imageReady = true; });
   scene.add(room.group, stage.group, seats.group, lights.group);
 
   const rig = new CameraRig(canvas, room.bounds, { reducedMotion });
@@ -102,7 +103,31 @@ export function createScene(container, store, { onHover, onPick, onReady, lockQu
     if (id) onPick(id);
   });
 
+  /** Anderer Termin mit anderem Sitzplan: nur Tribüne und Sitze neu bauen, Bühne und Licht bleiben. */
+  const rebuild = () => {
+    hall = store.hall;
+    for (const old of [room.group, seats.group]) {
+      scene.remove(old);
+      old.traverse((o) => {
+        o.geometry?.dispose();
+        for (const m of [o.material].flat()) {
+          if (!m) continue;
+          for (const v of [...Object.values(m), ...Object.values(m.uniforms ?? {}).map((u) => u.value)]) if (v?.isTexture) v.dispose();
+          m.dispose();
+        }
+        if (o.isInstancedMesh) o.dispose();
+      });
+    }
+    room = createRoom(hall);
+    seats = new Seats(hall);
+    seats.statusOf = store.status;
+    scene.add(room.group, seats.group);
+    rig.bounds = room.bounds;
+    rig.setInset(rig.inset);
+    renderer.shadowMap.needsUpdate = true;
+  };
   store.subscribe(() => {
+    if (store.hall !== hall) rebuild();
     seats.refresh();
     stale = true;
   });
@@ -192,8 +217,13 @@ export function createScene(container, store, { onHover, onPick, onReady, lockQu
 
   return {
     rig,
-    seats,
+    get seats() { return seats; },
     renderer,
+    async setImage(url) {
+      await stage.led.show(url);
+      if (!reducedMotion) led = 0; // Wand geht mit dem neuen Motiv wieder an
+      redraw = true;
+    },
     /** Liegt der Saalplan davor, läuft alles weiter, wird aber erst danach wieder gezeichnet. */
     setCovered(on) {
       covered = on;

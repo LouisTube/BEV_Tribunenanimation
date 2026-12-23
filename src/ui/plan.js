@@ -1,25 +1,22 @@
-import { el, seatName, wheelchairIcon } from './dom.js';
+import { el, seatIcon, seatName } from './dom.js';
 
 const WORD = { free: 'frei', booked: 'vergeben', blocked: 'gesperrt', selected: 'ausgewählt' };
 
 /**
- * Saalplan in der Aufsicht, gleiche Ausrichtung wie der 3D-Blick von der Bühne.
- * Pfeiltasten wandern durch die Plätze, Eingabe oder Leertaste wählt.
+ * Sitzplan in der Aufsicht, gleiche Ausrichtung wie der Blick von der Bühne.
+ * Pfeiltasten wandern durch die Plätze, Eingabe oder Leertaste wählt. Auch die Abendkasse nutzt ihn.
  */
-export function createPlan(root, store, { onPick, onClose }) {
-  const { hall } = store;
+export function seatGrid(hall, { status, onPick, describe = () => '', words = WORD }) {
   const buttons = new Map();
   const firstTier = hall.rows.find((r) => r.type !== 'chair');
-  const width = hall.maxColumn - hall.minColumn + 1;
   const grid = el('div', { class: 'plan-grid', role: 'group', 'aria-label': 'Sitzplätze' });
 
   for (const row of [...hall.rows].reverse()) {
     const line = el('div', { class: `plan-row ${row.type}`, role: 'group', 'aria-label': `Reihe ${row.label}` });
     line.append(el('span', { class: 'plan-label', 'aria-hidden': 'true' }, row.label));
-    const seats = [...row.seats].reverse();
-    for (const seat of seats) {
-      const b = el('button', { class: 'plan-seat', tabindex: '-1', style: `grid-column:${Math.round(hall.maxColumn - seat.column) + 2}`, onclick: () => onPick(seat.id) }, String(seat.number), seat.wheelchair && wheelchairIcon());
-      b.classList.toggle('special', seat.wheelchair);
+    for (const seat of [...row.seats].reverse()) {
+      const b = el('button', { class: 'plan-seat', type: 'button', tabindex: '-1', style: `grid-column:${hall.maxColumn - seat.column + 2}`, onclick: () => onPick(seat.id) }, String(seat.number), seatIcon(seat));
+      b.classList.toggle('special', seat.wheelchair || seat.hearing);
       b.dataset.id = seat.id;
       buttons.set(seat.id, b);
       line.append(b);
@@ -34,11 +31,6 @@ export function createPlan(root, store, { onPick, onClose }) {
     grid.append(line);
   }
 
-  root.append(
-    el('div', { class: 'plan-head' }, el('h2', { id: 'plan-title', tabindex: '-1' }, 'Saalplan'), el('button', { class: 'btn outline', onclick: onClose }, 'Zum 3D-Saal')),
-    el('div', { class: 'plan-scroll', tabindex: '-1' }, el('div', { class: 'plan-sheet', style: `--cols:${width}` }, grid, el('div', { class: 'plan-stage' }, 'Bühne'))),
-  );
-
   let current = null;
   const setCurrent = (id, focus) => {
     if (current) buttons.get(current).tabIndex = -1;
@@ -46,7 +38,7 @@ export function createPlan(root, store, { onPick, onClose }) {
     buttons.get(id).tabIndex = 0;
     if (focus) buttons.get(id).focus();
   };
-  setCurrent((hall.seats.find((s) => store.status(s.id) === 'free') ?? hall.seats[0]).id);
+  setCurrent((hall.seats.find((s) => status(s.id) === 'free') ?? hall.seats[0]).id);
 
   grid.addEventListener('focusin', (e) => {
     if (e.target.dataset.id) setCurrent(e.target.dataset.id);
@@ -68,16 +60,38 @@ export function createPlan(root, store, { onPick, onClose }) {
     if (next) setCurrent(next.id, true);
   });
 
-  const render = () => {
+  const refresh = () => {
     for (const [id, b] of buttons) {
-      const status = store.status(id);
-      if (b.dataset.status === status) continue;
-      b.dataset.status = status;
+      const now = status(id);
+      const more = describe(id);
+      if (b.dataset.status === now && b.dataset.more === more) continue;
+      b.dataset.status = now;
+      b.dataset.more = more;
       const seat = hall.byId.get(id);
-      b.setAttribute('aria-label', `${seatName(seat)}${seat.wheelchair ? ', Rollstuhlplatz auf Anfrage' : ''}, ${WORD[status]}`);
-      b.setAttribute('aria-pressed', String(status === 'selected'));
-      b.setAttribute('aria-disabled', String(status === 'booked' || status === 'blocked'));
+      const kind = seat.wheelchair ? ', Rollstuhlplatz auf Anfrage' : seat.hearing ? ', Hörplatz auf Anfrage' : '';
+      b.setAttribute('aria-label', `${seatName(id)}${kind}, ${words[now]}${more}`);
+      b.setAttribute('aria-pressed', String(now === 'selected'));
+      b.setAttribute('aria-disabled', String(now === 'booked' || now === 'blocked'));
     }
+  };
+  refresh();
+  return {
+    node: el('div', { class: 'plan-sheet', style: `--cols:${hall.maxColumn - hall.minColumn + 1}` }, grid, el('div', { class: 'plan-stage' }, 'Bühne')),
+    refresh,
+  };
+}
+
+/** Saalplan des Kundenbereichs, folgt dem Zustand und wechselt mit dem Termin. */
+export function createPlan(root, store, { onPick, onClose }) {
+  const scroll = el('div', { class: 'plan-scroll', tabindex: '-1' });
+  root.append(el('div', { class: 'plan-head' }, el('h2', { id: 'plan-title', tabindex: '-1' }, 'Saalplan'), el('button', { class: 'btn outline', onclick: onClose }, 'Zum 3D-Saal')), scroll);
+  let hall = null;
+  let grid = null;
+  const render = () => {
+    if (store.hall === hall) return grid.refresh();
+    hall = store.hall;
+    grid = seatGrid(hall, { status: store.status, onPick });
+    return scroll.replaceChildren(grid.node);
   };
   store.subscribe(render);
   render();
