@@ -11,10 +11,10 @@ import { createStage } from './stage.js';
 
 /**
  * Baut den Saal auf und hält ihn mit dem Buchungszustand im Gleichklang.
- * Ereignisse: onHover(id, x, y), onPick(id), onReady().
+ * `image` ist das erste Motiv der LED-Wand. Ereignisse: onHover(id, x, y), onPick(id), onReady().
  */
-export function createScene(container, store, { onHover, onPick, onReady, lockQuality = false }) {
-  const { hall } = store;
+export function createScene(container, store, { image, onHover, onPick, onReady, lockQuality = false }) {
+  let { hall } = store;
   const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
   const renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: 'high-performance' });
   renderer.toneMapping = THREE.NeutralToneMapping;
@@ -29,12 +29,13 @@ export function createScene(container, store, { onHover, onPick, onReady, lockQu
   scene.background = new THREE.Color('#050507');
   scene.fog = new THREE.FogExp2('#0a090d', 0.012);
 
-  const room = createRoom(hall);
-  const seats = new Seats(hall);
+  let room = createRoom(hall);
+  let seats = new Seats(hall);
   seats.statusOf = store.status;
   const lights = createLights();
   let imageReady = false;
-  const stage = createStage(`${import.meta.env.BASE_URL}greta-led.webp`, { onReady: () => { imageReady = true; } });
+  const stage = createStage();
+  stage.led.show(image).then(() => { imageReady = true; });
   scene.add(room.group, stage.group, seats.group, lights.group);
 
   const rig = new CameraRig(canvas, room.bounds, { reducedMotion });
@@ -66,6 +67,7 @@ export function createScene(container, store, { onHover, onPick, onReady, lockQu
   const ndc = new THREE.Vector2();
   let pointer = null;
   let press = null;
+  let stale = true; // Zeiger, Ansicht oder Belegung haben sich geändert: Platz unter dem Zeiger neu bestimmen
   let byPointer = false; // Hervorhebungen aus der Platzliste nicht überschreiben
   const idAt = (x, y) => {
     const r = canvas.getBoundingClientRect();
@@ -77,9 +79,10 @@ export function createScene(container, store, { onHover, onPick, onReady, lockQu
     if (!id && !byPointer) return;
     byPointer = Boolean(id);
     seats.hover(id);
-    canvas.style.cursor = id && store.status(id) !== 'booked' ? 'pointer' : '';
+    canvas.style.cursor = id && ['free', 'selected'].includes(store.status(id)) ? 'pointer' : '';
     onHover(id, x, y);
   };
+  for (const type of ['pointermove', 'pointerdown', 'pointerup', 'pointercancel']) canvas.addEventListener(type, () => { stale = true; });
   canvas.addEventListener('pointermove', (e) => {
     if (press && Math.hypot(e.clientX - press.x, e.clientY - press.y) > 7) press.dragged = true;
     if (e.pointerType !== 'touch') pointer = { x: e.clientX, y: e.clientY };
@@ -100,19 +103,48 @@ export function createScene(container, store, { onHover, onPick, onReady, lockQu
     if (id) onPick(id);
   });
 
-  store.subscribe(() => seats.refresh());
+  /** Anderer Termin mit anderem Sitzplan: nur Tribüne und Sitze neu bauen, Bühne und Licht bleiben. */
+  const rebuild = () => {
+    hall = store.hall;
+    for (const old of [room.group, seats.group]) {
+      scene.remove(old);
+      old.traverse((o) => {
+        o.geometry?.dispose();
+        for (const m of [o.material].flat()) {
+          if (!m) continue;
+          for (const v of [...Object.values(m), ...Object.values(m.uniforms ?? {}).map((u) => u.value)]) if (v?.isTexture) v.dispose();
+          m.dispose();
+        }
+        if (o.isInstancedMesh) o.dispose();
+      });
+    }
+    room = createRoom(hall);
+    seats = new Seats(hall);
+    seats.statusOf = store.status;
+    scene.add(room.group, seats.group);
+    rig.bounds = room.bounds;
+    rig.setInset(rig.inset);
+    renderer.shadowMap.needsUpdate = true;
+  };
+  store.subscribe(() => {
+    if (store.hall !== hall) rebuild();
+    seats.refresh();
+    stale = true;
+  });
 
   // Auftakt: LED-Wand geht an, danach leuchten die freien Plätze Reihe für Reihe auf
   let led = 0;
   let intro = false;
   const tick = (dt, time) => {
+    let dirty = false;
     if (imageReady && !intro) {
       intro = true;
       onReady?.();
       seats.refresh({ wave: !reducedMotion, instant: reducedMotion });
       if (reducedMotion) led = 1;
+      dirty = true;
     }
-    let dirty = rig.update(dt);
+    if (rig.update(dt)) stale = dirty = true;
     if (intro && led < 1) {
       led = Math.min(1, led + dt / 2.4);
       dirty = true;
@@ -121,18 +153,20 @@ export function createScene(container, store, { onHover, onPick, onReady, lockQu
     stage.led.uniforms.uTime.value = time;
     lights.setLed(led);
 
-    if (rig.mode === 'select' && !rig.busy) {
+    if (stale && rig.mode === 'select' && !rig.busy) {
       const id = pointer && !press?.dragged ? idAt(pointer.x, pointer.y) : null;
       setHover(id, pointer?.x, pointer?.y);
       if (pointer && !id) canvas.style.cursor = press ? 'grabbing' : 'grab';
-    } else setHover(null);
+    } else if (stale) setHover(null);
+    stale = false;
 
-    if (seats.update(dt)) {
+    if (seats.update(dt)) dirty = true;
+    if (seats.tilted) {
+      seats.tilted = false;
       renderer.shadowMap.needsUpdate = true;
-      dirty = true;
     }
-    if (rig.mode !== 'select') {
-      if (!reducedMotion) lights.update(time);
+    if (rig.mode !== 'select' && !reducedMotion) {
+      lights.update(time);
       dirty = true;
     }
     return dirty;
@@ -154,18 +188,27 @@ export function createScene(container, store, { onHover, onPick, onReady, lockQu
   let last = performance.now();
   let time = 0;
   let frames = 0;
+  let redraw = false;
+  let covered = false;
   renderer.shadowMap.needsUpdate = true;
   const render = () => {
     room.lamps.update(camera);
     composer.render();
   };
+  // Nach einem Verlust des Grafikspeichers (Handy im Hintergrund, Treiberneustart) alles neu zeichnen
+  canvas.addEventListener('webglcontextrestored', () => {
+    renderer.shadowMap.needsUpdate = true;
+    lights.stageShadow.needsUpdate = true;
+    redraw = true;
+  });
   renderer.setAnimationLoop((now) => {
     const real = (now - last) / 1000;
     last = now;
     const dt = Math.min(real, 0.05);
     time += dt;
-    const dirty = tick(dt, time);
-    if (dirty || frames < 3) {
+    if (tick(dt, time) || frames < 3) redraw = true;
+    if (redraw && !covered) {
+      redraw = false;
       render();
       frames += 1;
       if (real < 0.5) watchSpeed(real);
@@ -174,8 +217,17 @@ export function createScene(container, store, { onHover, onPick, onReady, lockQu
 
   return {
     rig,
-    seats,
+    get seats() { return seats; },
     renderer,
+    async setImage(url) {
+      await stage.led.show(url);
+      if (!reducedMotion) led = 0; // Wand geht mit dem neuen Motiv wieder an
+      redraw = true;
+    },
+    /** Liegt der Saalplan davor, läuft alles weiter, wird aber erst danach wieder gezeichnet. */
+    setCovered(on) {
+      covered = on;
+    },
     /** Nur für Prüfungen: Zustand sofort herstellen und ein Bild zeichnen. */
     settle(seconds = 0) {
       for (let t = 0; t < seconds; t += 0.05) tick(0.05, (time += 0.05));

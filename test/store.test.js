@@ -1,107 +1,66 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import plan from '../src/data/hall.json';
 import { createHall } from '../src/seating.js';
 import { createStore } from '../src/store.js';
 
-const hall = createHall({ maxSeatsPerBooking: 3, rows: [{ label: '1', seats: '6-1' }] });
-function memory() {
-  const m = new Map();
-  return { getItem: (k) => m.get(k) ?? null, setItem: (k, v) => m.set(k, String(v)), removeItem: (k) => m.delete(k) };
-}
-let storage;
+const hall = createHall(plan);
+const types = [{ id: 1, name: 'Normal', price: 1500, category: 1 }, { id: 2, name: 'Ermäßigt', price: 1000, category: 1 }, { id: 3, name: 'Rolli', price: 900, category: 3 }];
 let store;
 beforeEach(() => {
-  storage = memory();
-  store = createStore({ hall, booked: new Set(['1-6']), storage });
+  store = createStore(hall);
+  store.setShow({ hall, taken: ['D-13'], types });
 });
 
 describe('Auswahl', () => {
-  it('wählt freie Plätze an und wieder ab', () => {
-    expect(store.toggle('1-1')).toEqual({ ok: true, selected: true });
-    expect(store.status('1-1')).toBe('selected');
-    expect(store.toggle('1-1')).toEqual({ ok: true, selected: false });
-    expect(store.status('1-1')).toBe('free');
+  it('wählt an und ab und rechnet mit der gewählten Preisart', () => {
+    expect(store.toggle('F-9')).toEqual({ ok: true, selected: true });
+    store.toggle('B-20');
+    expect(store.selected().map((s) => s.id)).toEqual(['B-20', 'F-9']);
+    store.setType('F-9', 2);
+    expect(store.total()).toBe(2500);
+    expect(store.seats()).toEqual([{ seat: 'B-20', type: 1 }, { seat: 'F-9', type: 2 }]);
+    expect(store.toggle('F-9')).toEqual({ ok: true, selected: false });
+    expect(store.status('F-9')).toBe('free');
   });
-  it('weist gebuchte und unbekannte Plätze ab', () => {
-    expect(store.toggle('1-6')).toEqual({ ok: false, reason: 'booked' });
-    expect(store.toggle('9-9')).toEqual({ ok: false, reason: 'unknown' });
+  it.each([['D-13', 'booked'], ['B-1', 'blocked'], ['A-1', 'request'], ['Z-9', 'unknown']])('nimmt %s nicht an: %s', (id, reason) => {
+    expect(store.toggle(id)).toEqual({ ok: false, reason });
   });
-  it('begrenzt die Anzahl', () => {
-    ['1-1', '1-2', '1-3'].forEach(store.toggle);
-    expect(store.toggle('1-4')).toEqual({ ok: false, reason: 'limit' });
-    expect(store.selected()).toHaveLength(3);
+  it('begrenzt Kunden auf 14 Plätze, die Verwaltung nicht', () => {
+    const many = hall.seats.filter((s) => s.row === 'G' && s.number > 4).map((s) => s.id);
+    many.slice(0, 14).forEach(store.toggle);
+    expect(store.toggle(many[14])).toEqual({ ok: false, reason: 'limit' });
+    store.setRole('admin');
+    many.forEach(store.toggle);
+    expect(store.selected()).toHaveLength(many.length);
+    expect(store.toggle('A-1').ok).toBe(true);
+    expect(store.toggle('B-1').ok).toBe(true);
   });
-  it('sortiert nach Reihe und Platz und meldet Änderungen', () => {
-    const fn = vi.fn();
-    store.subscribe(fn);
-    store.toggle('1-3');
-    store.toggle('1-1');
-    expect(store.selected().map((s) => s.id)).toEqual(['1-1', '1-3']);
-    expect(fn).toHaveBeenCalledTimes(2);
-  });
-  it('zählt freie Plätze ohne die ausgewählten', () => {
-    store.toggle('1-1');
-    expect(store.freeCount()).toBe(4);
+  it('verkauft nichts ohne Preis', () => {
+    store.setShow({ hall, taken: [], types: [] });
+    expect(store.toggle('F-9')).toEqual({ ok: false, reason: 'price' });
   });
 });
 
-describe('Reservierung', () => {
-  it('bucht die Auswahl, leert sie und überlebt ein Neuladen', async () => {
-    store.toggle('1-2');
-    const r = await store.reserve({ name: 'Ada', email: 'ada@example.org' });
-    expect(r.seats).toEqual(['1-2']);
-    expect(r.code).toMatch(/^49-[A-Z2-9]{6}$/);
-    expect(store.selected()).toEqual([]);
-    expect(store.status('1-2')).toBe('booked');
-    const again = createStore({ hall, booked: new Set(), storage });
-    expect(again.status('1-2')).toBe('booked');
+describe('Belegung vom Server', () => {
+  it('nimmt vergebene Plätze aus der Auswahl und nennt sie', () => {
+    const fn = vi.fn();
+    store.toggle('F-9');
+    store.toggle('F-10');
+    store.subscribe(fn);
+    expect(store.setTaken(['F-9'])).toEqual(['F-9']);
+    expect(store.selected().map((s) => s.id)).toEqual(['F-10']);
+    expect(store.status('D-13')).toBe('free');
+    expect(fn).toHaveBeenCalledTimes(1);
   });
-  it('speichert keine Kontaktdaten', async () => {
-    store.toggle('1-2');
-    await store.reserve({ name: 'Ada', email: 'ada@example.org' });
-    expect(storage.getItem('bev.reservations')).not.toMatch(/ada/i);
+  it('zeigt die eigene Bestellung bis zur nächsten Auswahl', () => {
+    store.setOwn(['F-9']);
+    store.setTaken(['F-9']);
+    expect(store.status('F-9')).toBe('selected');
+    expect(store.toggle('F-9')).toEqual({ ok: false, reason: 'own' });
+    store.toggle('F-10');
+    expect(store.status('F-9')).toBe('booked');
   });
-  it('lehnt eine leere Auswahl ab', async () => {
-    await expect(store.reserve({ name: 'A', email: 'a@b.de' })).rejects.toThrow(/Platz/);
-  });
-  it('bemerkt Plätze, die in einem anderen Tab vergeben wurden', async () => {
-    const other = createStore({ hall, booked: new Set(), storage });
-    store.toggle('1-2');
-    other.toggle('1-2');
-    await other.reserve({ name: 'B', email: 'b@b.de' });
-    await expect(store.reserve({ name: 'A', email: 'a@b.de' })).rejects.toThrow(/vergeben/);
-    expect(store.status('1-2')).toBe('booked');
-  });
-  it('kommt mit kaputtem Speicher zurecht', () => {
-    storage.setItem('bev.reservations', '{kaputt');
-    expect(() => createStore({ hall, booked: new Set(), storage })).not.toThrow();
-  });
-  it('setzt Testreservierungen zurück', async () => {
-    store.toggle('1-2');
-    await store.reserve({ name: 'A', email: 'a@b.de' });
-    store.resetReservations();
-    expect(store.status('1-2')).toBe('free');
-    expect(store.status('1-6')).toBe('booked');
-  });
-  it('merkt sich Reservierungen auch ohne Speicher', async () => {
-    const full = { ...memory(), setItem: () => { throw new Error('QuotaExceededError'); } };
-    for (const broken of [null, full]) {
-      const s = createStore({ hall, storage: broken });
-      s.toggle('1-2');
-      await s.reserve({ name: 'A', email: 'a@b.de' });
-      s.toggle('1-3');
-      await s.reserve({ name: 'A', email: 'a@b.de' });
-      expect(s.status('1-2')).toBe('booked');
-      s.resetReservations();
-      expect(s.status('1-2')).toBe('free');
-    }
-  });
-  it('meldet beim Abgleich, welche eigenen Plätze verloren gingen', async () => {
-    const other = createStore({ hall, storage });
-    ['1-2', '1-3'].forEach(store.toggle);
-    other.toggle('1-2');
-    await other.reserve({ name: 'B', email: 'b@b.de' });
-    expect(store.sync()).toEqual(['1-2']);
-    expect(store.selected().map((s) => s.id)).toEqual(['1-3']);
-    expect(store.sync()).toEqual([]);
+  it('zählt freie Plätze ohne die auf Anfrage', () => {
+    expect(store.freeCount()).toBe(217);
   });
 });

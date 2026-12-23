@@ -1,19 +1,16 @@
 {
-  "source": "official",
-  "sourceNote": "Sitzplanvorlage aus ticket.buehnenersatzverkehr.de/app/seating, Stand 23.12.2026. Alle Plätze Kategorie 1 (Stammbestuhlung).",
-  "maxSeatsPerBooking": 10,
   "rows": [
-    {"label": "A", "type": "chair", "offset": 6, "seats": "1-19"},
-    {"label": "B", "type": "cinema", "seats": "1-4, _2, 5-23"},
-    {"label": "C", "type": "cinema", "seats": "1-4, _2, 5-23"},
-    {"label": "D", "type": "cinema", "seats": "1-4, _2, 5-23"},
-    {"label": "E", "type": "cinema", "seats": "1-4, _2, 5-23"},
-    {"label": "F", "type": "cinema", "seats": "1-4, _2, 5-23"},
-    {"label": "G", "type": "cinema", "seats": "1-4, _2, 5-23"},
-    {"label": "H", "type": "cinema", "seats": "1-4, _2, 5-23"},
-    {"label": "I", "type": "cinema", "seats": "1-4, _2, 5-23"},
-    {"label": "J", "type": "cinema", "seats": "1-4, _2, 5-23"},
-    {"label": "K", "type": "cinema", "seats": "1-4, _2, 5-21"},
-    {"label": "L", "type": "cinema", "seats": "1-4, _2, 5-21"}
+    { "label": "A", "cells": "......3333331111111111111.." },
+    { "label": "B", "cells": "4444..1111111111111111111.." },
+    { "label": "C", "cells": "4444..1111111111111111111.." },
+    { "label": "D", "cells": "4444..1111111111111111111.." },
+    { "label": "E", "cells": "4444..1111111111111111111.." },
+    { "label": "F", "cells": "4444..1111111111111111111.." },
+    { "label": "G", "cells": "4444..1111111111111111111.." },
+    { "label": "H", "cells": "4444..1111111111111111111.." },
+    { "label": "I", "cells": "4444..1111111111111111111.." },
+    { "label": "J", "cells": "4444..1111111111111111111.." },
+    { "label": "K", "cells": "4444..11111111111111111...." },
+    { "label": "L", "cells": "4444..11111111111111111...." }
   ]
 }

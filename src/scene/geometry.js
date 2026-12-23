@@ -73,7 +73,7 @@ export function rod(a, b, radius, radial = 6, endRadius = radius) {
 }
 
 /** Sich verjüngender Schlauch entlang einer Punktfolge, für Äste. */
-export function taperedTube(points, radii, radial = 5) {
+function taperedTube(points, radii, radial = 5) {
   const position = [];
   const index = [];
   const uv = [];
@@ -152,8 +152,9 @@ export class Batch {
   build({ cast = true, receive = true } = {}) {
     const group = new THREE.Group();
     for (const [material, list] of this.parts) {
-      const flat = list.map((g) => (g.index ? g.toNonIndexed() : g));
-      const mesh = new THREE.Mesh(mergeGeometries(flat), material);
+      // Gemeinsame Eckpunkte bleiben gemeinsam. Extrudierte Körper haben keinen Index und bekommen einen fortlaufenden.
+      for (const g of list) if (!g.index) g.setIndex(Array.from({ length: g.attributes.position.count }, (_, i) => i));
+      const mesh = new THREE.Mesh(mergeGeometries(list), material);
       mesh.castShadow = cast && !material.userData.noShadow;
       mesh.receiveShadow = receive;
       mesh.matrixAutoUpdate = false;

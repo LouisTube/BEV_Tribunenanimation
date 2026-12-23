@@ -4,13 +4,13 @@ import { Batch, box, branch, rod } from './geometry.js';
 import { concreteTexture, curtainTexture, woodTexture } from './textures.js';
 import { ROOM } from './room.js';
 
-export const STAGE = { y: 0.55, front: -3.6, back: -13.4 };
+const STAGE = { y: 0.55, front: -3.6, back: -13.4 };
 export const LED = { width: 9.2, height: 9.2 / (1298 / 694), y: 3.55, z: -12.9 };
 
 const std = (p) => new THREE.MeshStandardMaterial({ roughness: 0.9, ...p });
 
 /** Bühne: Dielenboden, LED-Wand, Podeste mit Treppen und Ästen, Drehscheibe mit Quadern. */
-export function createStage(textureUrl, { onReady } = {}) {
+export function createStage() {
   const group = new THREE.Group();
   const b = new Batch();
   const quiet = new Batch();
@@ -99,23 +99,23 @@ export function createStage(textureUrl, { onReady } = {}) {
 
   group.add(quiet.build({ cast: false }), b.build());
 
-  const led = createLed(textureUrl, onReady);
+  const led = createLed();
   group.add(led.mesh);
   return { group, led };
 }
 
 /** LED-Wand: zeigt das Plakatmotiv, aus der Nähe mit sichtbarem Pixelraster. */
-function createLed(url, onReady) {
-  const uniforms = { map: { value: null }, uOn: { value: 0 }, uTime: { value: 0 } };
+function createLed() {
+  const uniforms = { map: { value: null }, crop: { value: new THREE.Vector2(1, 1) }, uOn: { value: 0 }, uTime: { value: 0 } };
   const material = new THREE.ShaderMaterial({
     uniforms,
     vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }',
     fragmentShader: `
-      uniform sampler2D map; uniform float uOn; uniform float uTime; varying vec2 vUv;
+      uniform sampler2D map; uniform float uOn; uniform float uTime; uniform vec2 crop; varying vec2 vUv;
       void main(){
         vec2 px = vec2(460., 246.);
         vec2 g = vUv * px;
-        vec3 c = texture2D(map, vUv).rgb;
+        vec3 c = texture2D(map, (vUv - .5) * crop + .5).rgb;
         // Raster nur dort zeigen, wo ein LED-Punkt mehrere Bildpunkte groß ist
         float w = max(fwidth(g.x), fwidth(g.y));
         vec2 d = abs(fract(g) - .5);
@@ -137,11 +137,21 @@ function createLed(url, onReady) {
   const frame = new THREE.Mesh(new THREE.BoxGeometry(LED.width + 0.16, LED.height + 0.16, 0.12), std({ color: '#101013' }));
   frame.position.set(0, LED.y, LED.z - 0.07);
   mesh.add(frame, screen);
-  new THREE.TextureLoader().load(url, (t) => {
-    t.colorSpace = THREE.SRGBColorSpace;
-    t.anisotropy = 16;
-    uniforms.map.value = t;
-    onReady?.();
-  }, undefined, () => onReady?.());
-  return { mesh, uniforms };
+  /** Bild formatfüllend zeigen, überstehende Ränder fallen weg. Ohne Bild bleibt die Wand dunkel. */
+  let latest = 0;
+  const show = async (url) => {
+    const call = (latest += 1);
+    const next = url ? await new THREE.TextureLoader().loadAsync(url).catch(() => null) : null;
+    if (call !== latest) return next?.dispose(); // inzwischen wurde ein anderes Motiv gewählt
+    if (next) {
+      next.colorSpace = THREE.SRGBColorSpace;
+      next.anisotropy = 16;
+      const ratio = next.image.width / next.image.height / (LED.width / LED.height);
+      uniforms.crop.value.set(Math.min(1, 1 / ratio), Math.min(1, ratio));
+    }
+    uniforms.map.value?.dispose();
+    uniforms.map.value = next;
+    return undefined;
+  };
+  return { mesh, uniforms, show };
 }

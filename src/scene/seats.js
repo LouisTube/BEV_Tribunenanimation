@@ -2,7 +2,8 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { LAYOUT } from '../seating.js';
 import { rod, softBox } from './geometry.js';
-import { labelAtlas, seatBackTexture } from './textures.js';
+import { iconTexture, labelAtlas, seatBackTexture } from './textures.js';
+import { HEARING, WHEELCHAIR } from '../ui/dom.js';
 
 const UP = THREE.MathUtils.degToRad(74);
 const DOWN = THREE.MathUtils.degToRad(4);
@@ -13,11 +14,15 @@ const color = (hex) => new THREE.Color(hex);
 const LOOK = {
   free: { color: color('#1f6cbd'), glow: 0.62, tilt: UP, label: color('#e9f4b8'), labelGlow: 0.95 },
   booked: { color: color('#1a2230'), glow: 0, tilt: UP, label: color('#2c3440'), labelGlow: 0.35 },
+  blocked: { color: color('#17171d'), glow: 0, tilt: UP, label: color('#2c3440'), labelGlow: 0 },
+  wheelchair: { color: color('#9b3f9c'), glow: 0.72, tilt: UP, label: color('#ffe9ff'), labelGlow: 0.95 },
   selected: { color: color('#a9d65f'), glow: 0.78, tilt: DOWN, label: color('#24401a'), labelGlow: 0.5 },
 };
 const HOVER = {
   free: { color: color('#3f9bef'), glow: 0.95, tilt: THREE.MathUtils.degToRad(48) },
   booked: { color: color('#232a36'), glow: 0.05 },
+  blocked: { color: color('#1d1d25'), glow: 0.02 },
+  wheelchair: { color: color('#c465c5'), glow: 0.95 },
   selected: { color: color('#b4de6c'), glow: 0.82 },
 };
 
@@ -91,7 +96,7 @@ function chairGeometry() {
     back,
     cushion,
     hinge: new THREE.Vector3(0, 0.45, 0.12),
-    frame: mergeGeometries(frame.map((g) => g.toNonIndexed())),
+    frame: mergeGeometries(frame),
   };
 }
 
@@ -102,7 +107,7 @@ function armGeometry() {
     v.z *= 1.25 - 0.4 * (v.y / 0.6 + 0.5);
   }).translate(0, 0.31, 0);
   const foot = softBox(0.05, 0.03, 0.34, 0.012, [1, 1, 3]).translate(0, 0.015, 0);
-  return mergeGeometries([pad, post, foot].map((g) => g.toNonIndexed()));
+  return mergeGeometries([pad, post, foot]);
 }
 
 class SeatKind {
@@ -159,6 +164,7 @@ export class Seats {
     this.group = new THREE.Group();
     this.hovered = null;
     this.active = new Set();
+    this.tilted = false; // eine Sitzfläche hat sich bewegt, der Schattenwurf ist veraltet
     this.statusOf = () => 'free';
 
     const map = seatBackTexture();
@@ -181,6 +187,8 @@ export class Seats {
 
     this.#addArms(hall, armMaterial);
     this.#addLabels(hall);
+    this.#addIcons(hall.seats.filter((s) => s.wheelchair), WHEELCHAIR);
+    this.#addIcons(hall.seats.filter((s) => s.hearing), HEARING);
     this.#addPickBoxes(hall);
 
     this.states = new Map(
@@ -239,9 +247,7 @@ export class Seats {
     const one = new THREE.Vector3(1, 1, 1);
     hall.seats.forEach((s, i) => {
       const chair = s.type === 'chair';
-      q.setFromEuler(e.set(chair ? 0.15 : -0.0, Math.PI, 0, 'YXZ'));
-      if (!chair) q.setFromEuler(e.set(-RECLINE, Math.PI, 0, 'YXZ'));
-      else q.setFromEuler(e.set(-RECLINE * 0.7, Math.PI, 0, 'YXZ'));
+      q.setFromEuler(e.set(chair ? -RECLINE * 0.7 : -RECLINE, Math.PI, 0, 'YXZ'));
       const at = chair ? new THREE.Vector3(s.x, s.y + 0.86, s.z + 0.135) : new THREE.Vector3(s.x, s.y + 1.045, s.z + 0.078);
       mesh.setMatrixAt(i, M.compose(at, q, one));
       offset.setXY(i, ...atlas.index.get(String(s.number)));
@@ -249,6 +255,18 @@ export class Seats {
     });
     mesh.renderOrder = 2;
     this.group.add(mesh);
+  }
+
+  #addIcons(seats, path) {
+    if (!seats.length) return;
+    const geo = new THREE.PlaneGeometry(0.17, 0.17).rotateY(Math.PI).rotateX(RECLINE * 0.7);
+    const mat = new THREE.MeshBasicMaterial({
+      map: iconTexture(path), transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2,
+    });
+    const icons = new THREE.InstancedMesh(geo, mat, seats.length);
+    seats.forEach((s, i) => icons.setMatrixAt(i, (s.type === 'chair' ? M.makeTranslation(s.x, s.y + 0.67, s.z + 0.104) : M.makeTranslation(s.x, s.y + 0.86, s.z + 0.03))));
+    icons.renderOrder = 2;
+    this.group.add(icons);
   }
 
   #addPickBoxes(hall) {
@@ -268,7 +286,9 @@ export class Seats {
   }
 
   target(id) {
-    const status = this.statusOf(id);
+    let status = this.statusOf(id);
+    const seat = this.hall.byId.get(id);
+    if (status === 'free' && (seat.wheelchair || seat.hearing)) status = 'wheelchair';
     return this.hovered === id ? { ...LOOK[status], ...HOVER[status] } : LOOK[status];
   }
 
@@ -279,6 +299,7 @@ export class Seats {
       if (wave) state.delay = 1.1 + 0.13 * s.rowIndex + Math.abs(s.x) * 0.05;
       if (instant) {
         const t = this.target(s.id);
+        this.tilted = true;
         state.color.copy(t.color);
         state.label.copy(t.label);
         Object.assign(state, { glow: t.glow, tilt: t.tilt, labelGlow: t.labelGlow, delay: 0 });
@@ -312,6 +333,7 @@ export class Seats {
         continue;
       }
       const t = this.target(id);
+      if (state.tilt !== t.tilt && !this.slot.get(id).kind.locked) this.tilted = true;
       state.color.lerp(t.color, k);
       state.label.lerp(t.label, k);
       state.glow += (t.glow - state.glow) * k;

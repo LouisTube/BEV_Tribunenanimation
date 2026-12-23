@@ -25,6 +25,7 @@ export function createRoom(hall) {
     steel: std({ color: '#26282d', roughness: 0.55, metalness: 0.5 }),
     roof: std({ color: '#b5b2a8', side: THREE.DoubleSide }),
     deck: std({ map: concreteTexture([1, 1], 62, 6), roughness: 0.7 }),
+    path: std({ color: '#b9b2c2', roughness: 0.85 }),
     alu: std({ color: '#9b9ea6', metalness: 0.7, roughness: 0.42 }),
     black: std({ color: '#0d0d10' }),
     curtain: std({ map: curtainTexture([1, 1], [92, 92, 100]) }),
@@ -87,6 +88,7 @@ export function createRoom(hall) {
 
   // Tribünenbau
   const cinemaRows = hall.rows.filter((r) => r.type !== 'chair');
+  if (!cinemaRows.length) cinemaRows.push({ y: LAYOUT.firstRowY, z: LAYOUT.firstRowZ, seats: hall.rows[0].seats }); // leere Tribüne
   const xs = cinemaRows.flatMap((r) => r.seats.map((s) => s.x));
   const left = Math.min(...xs) - 0.95;
   const right = Math.max(...xs) + 0.95;
@@ -96,7 +98,7 @@ export function createRoom(hall) {
   cinemaRows.forEach((r, i) => {
     const z0 = r.z - 0.52;
     const depth = standBack - z0;
-    const rise = i === 0 ? r.y : LAYOUT.rowRise;
+    const rise = i === 0 ? r.y : r.y - cinemaRows[i - 1].y;
     fine.add(mat.deck, box(right - left, rise, depth, (left + right) / 2, r.y - rise / 2, z0 + depth / 2, 0.5));
     fine.add(mat.alu, box(right - left, 0.035, 0.03, (left + right) / 2, r.y - 0.012, z0 - 0.012));
     // Seitentreppe mit Stufenlicht in der Hausfarbe
@@ -129,7 +131,7 @@ export function createRoom(hall) {
   }
   shell.add(mat.edge, box(right - left, 0.02, 0.012, (left + right) / 2, 0.05, first.z - 0.53));
 
-  // Gänge zwischen den Blöcken: Zwischenstufe und Stufenlicht je Reihe
+  // Aufgang zwischen den Blöcken: heller Läufer über alle Stufen, Licht an jeder Kante
   for (const r of cinemaRows) {
     r.seats.slice(1).forEach((seat, i) => {
       const before = r.seats[i];
@@ -138,8 +140,12 @@ export function createRoom(hall) {
       const w = seat.x - LAYOUT.seatPitch / 2 - 0.05 - from;
       const z0 = r.z - 0.52;
       const rise = r === cinemaRows[0] ? r.y : LAYOUT.rowRise;
-      fine.add(mat.alu, box(w, rise / 2, 0.36, from + w / 2, r.y - rise * 0.75, z0 - 0.18));
-      shell.add(mat.edge, box(w - 0.06, 0.018, 0.012, from + w / 2, r.y - 0.02, z0 - 0.03));
+      const cx = from + w / 2;
+      const tread = r === last ? standBack - z0 : LAYOUT.rowPitch - 0.36;
+      fine.add(mat.path, box(w, rise / 2, 0.36, cx, r.y - rise * 0.75, z0 - 0.18));
+      fine.add(mat.path, box(w, 0.02, tread, cx, r.y + 0.011, z0 + tread / 2));
+      shell.add(mat.edge, box(w, 0.035, 0.014, cx, r.y - 0.012, z0 - 0.034));
+      shell.add(mat.edge, box(w, 0.035, 0.014, cx, r.y - rise / 2 - 0.022, z0 - 0.368));
     });
   }
 
@@ -172,7 +178,7 @@ export function createRoom(hall) {
   fine.add(mat.deck, box(2 * W, last.y, B - standBack, 0, last.y / 2, (B + standBack) / 2, 0.4));
 
   group.add(shell.build({ cast: false }), fine.build());
-  group.add(rowSigns(hall, { left, right }));
+  group.add(rowSigns(hall));
   group.add(createPlane());
 
   const lamps = createLamps();
@@ -299,7 +305,7 @@ function createLamps() {
   group.add(b.build({ cast: false }), canGroup, glow);
 
   const m = new THREE.Matrix4();
-  const one = new THREE.Vector3(1.5, 1.5, 1.5);
+  const size = new THREE.Vector3();
   const at = new THREE.Vector3();
   return {
     group,
@@ -307,7 +313,12 @@ function createLamps() {
       // Von der Bühne aus gesehen hingen die Scheinwerfer sonst groß im Bild
       canGroup.visible = camera.position.z > -4.2;
       glow.count = canGroup.visible ? spots.length : pendants;
-      spots.forEach(([x, gy, gz], i) => glow.setMatrixAt(i, m.compose(at.set(x, gy + 0.05, gz), camera.quaternion, one)));
+      spots.forEach(([x, gy, gz], i) => {
+        at.set(x, gy + 0.05, gz);
+        // Beim Vorbeiflug würde der Lichthof das ganze Bild ausbleichen
+        size.setScalar(1.5 * THREE.MathUtils.smoothstep(at.distanceTo(camera.position), 0.9, 2.8));
+        glow.setMatrixAt(i, m.compose(at, camera.quaternion, size));
+      });
       glow.instanceMatrix.needsUpdate = true;
     },
   };

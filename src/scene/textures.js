@@ -172,6 +172,15 @@ export function labelAtlas(labels, { cols = 8, cell = 128, weight = 600 } = {}) 
   return { texture, index, scale: [1 / cols, 1 / rows] };
 }
 
+/** Weißes Zeichen aus einem SVG-Pfad mit 24er-Raster. */
+export function iconTexture(path) {
+  const [c, g] = canvas(128, 128);
+  g.scale(128 / 24, 128 / 24);
+  g.fillStyle = '#fff';
+  g.fill(new Path2D(path));
+  return toTexture(c);
+}
+
 export function glowTexture() {
   const [c, g] = canvas(128, 128);
   const grad = g.createRadialGradient(64, 64, 0, 64, 64, 64);

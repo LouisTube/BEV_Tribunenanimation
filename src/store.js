@@ -1,107 +1,92 @@
-const KEY = 'bev.reservations';
-const ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+import { onRequest } from '../shared/plan.js';
+import { MAX_SEATS } from '../shared/order.js';
 
-function makeCode() {
-  const bytes = crypto.getRandomValues(new Uint8Array(6));
-  return `49-${Array.from(bytes, (b) => ALPHABET[b % ALPHABET.length]).join('')}`;
-}
-
-/**
- * Buchungszustand ohne Bezug zur Darstellung.
- * `reserve` ist die einzige Stelle, die später mit dem Server sprechen muss.
- */
-export function createStore({ hall, booked = new Set(), storage = null }) {
-  const selected = new Set();
+/** Zustand der Platzwahl ohne Bezug zur Darstellung. Ob ein Platz wirklich frei ist, entscheidet der Server. */
+export function createStore(hall) {
+  let taken = new Set();
+  let own = new Set(); // Plätze der Bestellung, die gerade angezeigt wird
+  let types = [];
+  let role = null;
+  const selected = new Map(); // Platz → Preisart
   const listeners = new Set();
-
-  const readReservations = () => {
-    try {
-      const list = JSON.parse(storage?.getItem(KEY) ?? '[]');
-      return Array.isArray(list) ? list.filter((r) => Array.isArray(r?.seats)) : [];
-    } catch {
-      return [];
-    }
-  };
-
-  const unsaved = []; // Reservierungen, die der Speicher nicht annimmt, gelten bis zum Neuladen
-  let own = new Set();
-  const refresh = () => {
-    own = new Set([...readReservations(), ...unsaved].flatMap((r) => r.seats));
-    for (const id of own) selected.delete(id);
-  };
-  refresh();
-
   const emit = () => listeners.forEach((fn) => fn());
-  const isBooked = (id) => booked.has(id) || own.has(id);
-  const status = (id) => (isBooked(id) ? 'booked' : selected.has(id) ? 'selected' : 'free');
+
+  const status = (id) => {
+    if (own.has(id) || selected.has(id)) return 'selected';
+    if (taken.has(id)) return 'booked';
+    return hall.byId.get(id)?.blocked && role !== 'admin' ? 'blocked' : 'free';
+  };
+  const typesFor = (seat) => types.filter((t) => t.category === seat.category || seat.blocked);
+  const typeOf = (id) => types.find((t) => t.id === selected.get(id));
+  const ordered = (ids) => [...ids].map((id) => hall.byId.get(id)).filter(Boolean).sort((a, b) => a.rowIndex - b.rowIndex || a.number - b.number);
 
   return {
-    hall,
+    get hall() { return hall; },
+    get taken() { return [...taken]; },
     status,
+    typesFor,
+    typeOf,
     subscribe(fn) {
       listeners.add(fn);
       return () => listeners.delete(fn);
     },
-    selected: () =>
-      [...selected]
-        .map((id) => hall.byId.get(id))
-        .sort((a, b) => a.rowIndex - b.rowIndex || a.number - b.number),
-    freeCount: () => hall.seats.filter((s) => status(s.id) === 'free').length,
+    /** Neuer Termin: Plan, Belegung und Preise; die bisherige Auswahl gilt dafür nicht mehr. */
+    setShow(next) {
+      ({ hall, types } = next);
+      taken = new Set(next.taken);
+      own = new Set();
+      selected.clear();
+      emit();
+    },
+    setRole(next) {
+      role = next;
+      selected.clear();
+      emit();
+    },
+    /** Neue Belegung vom Server. @returns Plätze, die dadurch aus der Auswahl fallen */
+    setTaken(ids) {
+      taken = new Set(ids);
+      const lost = [...selected.keys()].filter((id) => taken.has(id));
+      lost.forEach((id) => selected.delete(id));
+      emit();
+      return lost;
+    },
+    setOwn(ids) {
+      own = new Set(ids);
+      selected.clear();
+      emit();
+    },
+    selected: () => ordered(selected.keys()),
+    freeCount: () => hall.seats.filter((s) => status(s.id) === 'free' && !onRequest(s.category)).length,
+    total: () => [...selected.keys()].reduce((sum, id) => sum + typeOf(id).price, 0),
+    /** Auswahl im Format der Bestellung */
+    seats: () => ordered(selected.keys()).map((s) => ({ seat: s.id, type: selected.get(s.id) })),
 
     toggle(id) {
-      if (!hall.byId.has(id)) return { ok: false, reason: 'unknown' };
-      if (isBooked(id)) return { ok: false, reason: 'booked' };
+      const seat = hall.byId.get(id);
+      const no = (reason) => ({ ok: false, reason });
+      if (!seat) return no('unknown');
       if (selected.delete(id)) {
         emit();
         return { ok: true, selected: false };
       }
-      if (selected.size >= hall.maxSeats) return { ok: false, reason: 'limit' };
-      selected.add(id);
+      const now = status(id);
+      if (now !== 'free') return no(now === 'selected' ? 'own' : now);
+      if (onRequest(seat.category) && role !== 'admin' && role !== 'pos') return no('request');
+      const [type] = typesFor(seat);
+      if (!type) return no('price');
+      if (role !== 'admin' && selected.size >= MAX_SEATS) return no('limit');
+      own.clear();
+      selected.set(id, type.id);
       emit();
       return { ok: true, selected: true };
     },
-
+    setType(id, type) {
+      if (selected.has(id)) selected.set(id, type);
+      emit();
+    },
     clear() {
       selected.clear();
-      emit();
-    },
-
-    /** Name und E-Mail werden angenommen, aber in dieser Testversion bewusst nicht gespeichert. */
-    async reserve({ name }) {
-      if (selected.size === 0) throw new Error('Wähle zuerst mindestens einen Platz.');
-      const wanted = [...selected];
-      refresh();
-      const taken = wanted.filter(isBooked);
-      if (taken.length) {
-        emit();
-        const names = taken.map((id) => hall.byId.get(id)).map((s) => `Reihe ${s.row}, Platz ${s.number}`);
-        throw new Error(`Inzwischen vergeben: ${names.join('; ')}. Wähle dafür einen anderen Platz.`);
-      }
-      const reservation = { code: makeCode(), seats: this.selected().map((s) => s.id) };
-      try {
-        if (!storage) throw new Error('Kein Speicher');
-        storage.setItem(KEY, JSON.stringify([...readReservations(), reservation]));
-      } catch {
-        unsaved.push(reservation);
-      }
-      reservation.seats.forEach((id) => own.add(id));
-      selected.clear();
-      emit();
-      return { ...reservation, name };
-    },
-
-    /** Änderungen aus anderen Tabs übernehmen. Liefert die Plätze, die dadurch aus der Auswahl fallen. */
-    sync() {
-      const before = [...selected];
-      refresh();
-      emit();
-      return before.filter((id) => !selected.has(id));
-    },
-
-    resetReservations() {
-      storage?.removeItem(KEY);
-      unsaved.length = 0;
-      own = new Set();
       emit();
     },
   };
