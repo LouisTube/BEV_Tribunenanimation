@@ -5,31 +5,119 @@ Karten reservieren im 3D-Theatersaal, dazu Verwaltung, Vorverkauf und Abendkasse
 
 **Stand:** Testversion für localhost. Es wird keine Mail verschickt und nichts ist öffentlich.
 
-## Starten
+## Installieren und starten
 
-Voraussetzung ist Node ab Version 22.13.
+### 1. Was vorher installiert sein muss
+
+| Programm | Wofür | Woher |
+| --- | --- | --- |
+| **Node.js**, Version 22.13 oder neuer (getestet mit 22.24) | führt Server und Website aus, bringt `npm` gleich mit | <https://nodejs.org>, dort die Fassung „LTS“ |
+| **Git** (nicht nötig beim ZIP-Weg, siehe unten) | lädt das Projekt herunter | <https://git-scm.com> |
+| Aktueller Browser | zeigt die Seite an | Chrome, Edge, Firefox oder Safari |
+
+Sonst nichts: keine Datenbank, kein Webserver, kein Docker. Unter Linux ist die Node-Fassung der Paketverwaltung oft zu alt, dann von nodejs.org nehmen.
+
+Ein **Terminal** öffnen und prüfen, ob beides da ist. Windows: Startmenü, „Eingabeaufforderung“. Mac: Programme, „Terminal“.
+Nach der Installation von Node ein neues Terminal öffnen, das alte kennt Node noch nicht.
+
+```bash
+node --version
+```
+
+```bash
+npm --version
+```
+
+Bei Node muss `v22.13` oder höher erscheinen.
+
+### 2. Projekt herunterladen
+
+Im Terminal erst in den Ordner wechseln, in dem das Projekt liegen soll, zum Beispiel `cd Documents`. Dann:
+
+```bash
+git clone -b claude/focused-volta-ug5jmb https://github.com/LouisTube/BEV_Tribunenanimation.git
+```
+
+`-b …` ist wichtig: Die Plattform liegt auf diesem Branch. Auf `main` steht bisher nur eine leere README. Sobald der Branch übernommen ist, entfällt der Zusatz.
+
+**Ohne Git:** auf GitHub oben links von `main` auf `claude/focused-volta-ug5jmb` umschalten, dann „Code“, „Download ZIP“, und die Datei entpacken.
+
+### 3. In den Projektordner wechseln
+
+**Alle `npm`-Befehle gehören in den Projektordner.** Das ist der Ordner, in dem die Datei `package.json` liegt.
+
+```bash
+cd BEV_Tribunenanimation
+```
+
+Beim ZIP heißt der Ordner etwas länger. Unter Windows geht es auch so: Ordner im Explorer öffnen, `cmd` in die Adresszeile tippen, Enter.
+Zur Kontrolle zeigt `dir` (Windows) oder `ls` (Mac, Linux) die Dateien an, `package.json` muss dabei sein.
+
+### 4. Bausteine installieren
 
 ```bash
 npm install
+```
+
+Das ist nur beim ersten Mal nötig und nach jedem Aktualisieren des Projekts. Es braucht Internet und legt den Ordner `node_modules` an (etwa 135 MB).
+Am Ende steht dort `found 0 vulnerabilities` oder eine ähnliche Zusammenfassung. Administratorrechte braucht es nicht.
+
+### 5. Starten
+
+```bash
 npm run dev
 ```
+
+Beim ersten Mal sieht das so aus:
+
+```text
+Beispieldaten angelegt. Testzugänge für /intern: verwaltung, vorverkauf, kasse
+Passwort (wird nur jetzt angezeigt): XXXXXXXXXXXX
+
+  ➜  Local:   http://localhost:5173/
+```
+
+**Das Passwort jetzt notieren**, es gilt für alle drei Zugänge und erscheint nicht noch einmal. Dann im Browser öffnen:
 
 - Ticketseite: <http://localhost:5173>
 - Interner Bereich: <http://localhost:5173/intern>
 
-Beim ersten Start entstehen Beispieldaten und die Zugänge `verwaltung`, `vorverkauf` und `kasse`. **Das Passwort steht nur dieses eine Mal
-im Terminal.** Neu setzen geht jederzeit:
+Das Terminal muss offen bleiben, solange die Seite laufen soll. **Beenden** mit `Strg` + `C`. Beim nächsten Mal genügen Schritt 3 und 5, alle Daten bleiben erhalten.
+
+### Bestellung testen
+
+E-Mails werden nicht verschickt, sondern als Textdateien in `data/outbox/` im Projektordner abgelegt. Dort steht nach einer Bestellung der Bestätigungscode.
+
+### Passwort vergessen oder neuer Zugang
+
+In einem zweiten Terminal im Projektordner:
 
 ```bash
 npm run zugang -- verwaltung admin
 ```
 
-Die Rollen heißen `admin`, `presale` und `pos`, mit `loeschen` statt einer Rolle verschwindet der Zugang.
+Der Befehl fragt nach einem neuen Passwort (mindestens 12 Zeichen). Hinter dem Namen steht die Rolle: `admin` (Verwaltung), `presale` (Vorverkauf), `pos` (Abendkasse).
+`loeschen` statt der Rolle entfernt den Zugang.
 
-Testmails (Bestätigungscode, Karten, Storno) liegen als Textdateien in `data/outbox/`. Zurück auf Anfang: Server beenden, Ordner `data/` entfernen.
+### Wenn etwas nicht klappt
 
-`npm test` prüft Buchungslogik, Rechte, Eingaben, Sitzplan, Kamerafahrten und Build.
-`npm run build` und `npm start` starten die fertige Fassung auf <http://localhost:3000>.
+| Meldung | Lösung |
+| --- | --- |
+| `npm` oder `node` wird nicht gefunden | Node.js installieren, danach ein neues Terminal öffnen |
+| `ENOENT … package.json` | Falscher Ordner, siehe Schritt 3. Fehlt die Datei auch im Projektordner, wurde `main` statt des Branches geladen, siehe Schritt 2 |
+| `No such built-in module: node:sqlite` oder `Unsupported engine` | Node ist zu alt, neue Fassung installieren |
+| „Ausführung von Skripts ist auf diesem System deaktiviert“ (Windows PowerShell) | Die „Eingabeaufforderung“ statt PowerShell verwenden |
+| `vite:command-lock` | Die Seite läuft schon in einem anderen Terminal. Dort mit `Strg` + `C` beenden |
+| Andere Adresse als 5173 im Terminal | Der Anschluss war belegt. Es gilt die angezeigte Adresse |
+| Alles auf Anfang | Seite beenden und den Ordner `data/` entfernen. **Das löscht alle Bestellungen, Events und Zugänge.** Der nächste Start legt neue Beispieldaten an |
+
+### Weitere Befehle
+
+| Befehl | Wirkung |
+| --- | --- |
+| `npm test` | prüft Buchungslogik, Rechte, Eingaben, Sitzplan, Kamerafahrten und Build |
+| `npm run build` | erzeugt die fertige, verkleinerte Fassung in `dist/` |
+| `npm start` | startet diese Fassung auf <http://localhost:3000>, vorher `npm run build` ausführen. Nutzt dieselben Daten |
 
 ## Wer kann was
 
