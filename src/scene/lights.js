@@ -53,23 +53,26 @@ export function createLights() {
     return l;
   };
 
-  add(new THREE.HemisphereLight('#c9c6d0', '#54473f', 0.85));
+  const base = add(new THREE.HemisphereLight('#c9c6d0', '#54473f', 0.85));
 
   // Saallicht: warm und gedimmt, damit die freien Sitze die Fläche dominieren
-  add(spot('#ffe2c0', 170, [1.5, 9.4, -1.5], [0, 1.4, 6.5], 0.86, { shadow: 2048 }));
+  const hall = add(spot('#ffe2c0', 170, [1.5, 9.4, -1.5], [0, 1.4, 6.5], 0.86, { shadow: 2048 }));
   add(new THREE.PointLight('#ffdcb6', 19, 13, 1.7)).position.set(-5.6, 5.6, 6);
   add(new THREE.PointLight('#ffdcb6', 19, 13, 1.7)).position.set(5.8, 6, 8.5);
   add(new THREE.PointLight('#ffb878', 9, 9, 1.8)).position.set(-1, 6.2, 11.4);
 
   // Bühnenlicht: vier warme Scheinwerfer als zwei Lichter, dazu Schein der LED-Wand
-  const stageShadow = add(spot('#ffe0c0', 150, [3.2, 8, -4.6], [0.4, 0.5, -8.6], 0.66, { shadow: 2048 })).shadow;
+  const stage = add(spot('#ffe0c0', 150, [3.2, 8, -4.6], [0.4, 0.5, -8.6], 0.66, { shadow: 2048 }));
+  const stageShadow = stage.shadow;
   stageShadow.autoUpdate = false; // auf der Bühne bewegt sich nichts, einmal zeichnen genügt
   stageShadow.needsUpdate = true;
   add(spot('#ffd9b4', 100, [-4.6, 8, -4.4], [-1.6, 0.5, -8.8], 0.85));
-  add(spot('#dfe3ff', 150, [-1.5, 8, -3], [-7.4, 2.2, -6.6], 0.42));
-  add(spot('#dfe3ff', 150, [1.5, 8, -3], [7.4, 2.2, -6.6], 0.42));
-  add(spot('#b48ad0', 90, [-6, 7.7, -3], [6.6, 1.6, -10.4], 0.36));
-  add(spot('#b4d98f', 70, [6, 7.7, -3], [-6.6, 1.6, -10.4], 0.36));
+  const accents = [
+    add(spot('#dfe3ff', 150, [-1.5, 8, -3], [-7.4, 2.2, -6.6], 0.42)),
+    add(spot('#dfe3ff', 150, [1.5, 8, -3], [7.4, 2.2, -6.6], 0.42)),
+    add(spot('#b48ad0', 90, [-6, 7.7, -3], [6.6, 1.6, -10.4], 0.36)),
+    add(spot('#b4d98f', 70, [6, 7.7, -3], [-6.6, 1.6, -10.4], 0.36)),
+  ];
   const wash = new THREE.RectAreaLight('#e4c9d6', 1.7, LED.width, LED.height);
   wash.position.set(0, LED.y, LED.z + 0.05);
   wash.lookAt(0, LED.y, 0);
@@ -91,6 +94,12 @@ export function createLights() {
   return {
     group,
     stageShadow,
+    /** Einfache Beleuchtung für schwache Geräte: Jedes Licht und jeder Schatten kostet an jedem Bildpunkt Zeit. */
+    setSimple(on) {
+      for (const l of [...accents, wash]) l.visible = !on;
+      for (const l of [hall, stage]) l.castShadow = !on;
+      base.intensity = on ? 1 : 0.85;
+    },
     update(time) {
       beams.forEach((b, i) => {
         e.set(Math.sin(time * 0.17 + i * 1.9) * 0.05, 0, Math.cos(time * 0.13 + i * 2.3) * 0.07);

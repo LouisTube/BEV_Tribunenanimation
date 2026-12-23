@@ -76,6 +76,9 @@ function buildTour() {
   };
 }
 
+/** Sekunde des Rundflugs mit den meisten beleuchteten Flächen im Bild, dort wird das Tempo gemessen. */
+const HEAVIEST = 84;
+
 /** Steuert die Kamera in drei Lagen: Rundflug, Platzwahl (drehen, zoomen, schieben) und Blick vom Sitz. */
 export class CameraRig {
   constructor(element, bounds, { reducedMotion = false } = {}) {
@@ -111,6 +114,14 @@ export class CameraRig {
    */
   fitDistance() {
     const { clientWidth: w, clientHeight: h } = this.element;
+    // Beim Start einer Fahrt mehrmals mit denselben Werten gefragt
+    const key = [w, h, this.inset.top, this.inset.right, this.inset.bottom].join();
+    if (this.fit?.key !== key || this.fit.bounds !== this.bounds) this.fit = { key, bounds: this.bounds, ...this.#searchFit(w, h) };
+    this.selectFov = this.fit.fov;
+    return this.fit.dist;
+  }
+
+  #searchFit(w, h) {
     const halfW = Math.max(150, w - this.inset.right) / 2 - 10;
     const halfH = Math.max(150, h - this.inset.top - this.inset.bottom) / 2 - 20;
     const inverse = new THREE.Matrix4();
@@ -128,13 +139,11 @@ export class CameraRig {
           return v.z < 0 && Math.abs(v.x / v.z) * px <= halfW && Math.abs(v.y / v.z) * px <= halfH;
         });
         if (inside) {
-          this.selectFov = fov;
-          return dist;
+          return { fov, dist };
         }
       }
     }
-    this.selectFov = 100;
-    return 17;
+    return { fov: 100, dist: 17 };
   }
 
   setInset(inset) {
@@ -189,12 +198,21 @@ export class CameraRig {
     this.moved = true;
     if (this.reducedMotion) {
       this.move = null;
+      this.#fade();
       return Promise.resolve();
     }
     return new Promise((resolve) => {
       this.move?.resolve();
       this.move = { from, to, seconds, t: 0, resolve };
     });
+  }
+
+  /** Kamera für die Tempomessung an die teuerste Stelle setzen; das nächste `update` stellt sie zurück. */
+  aimAtHeaviest() {
+    const { pos, yaw, pitch } = this.tour.sample(HEAVIEST);
+    this.camera.position.copy(pos);
+    this.camera.rotation.set(pitch, yaw, 0, 'YXZ');
+    this.camera.updateMatrixWorld();
   }
 
   toTour() {
@@ -217,6 +235,21 @@ export class CameraRig {
     this.seatPose = base;
     this.look = { yaw: 0, pitch: 0, goalYaw: 0, goalPitch: 0 };
     return this.#go('seat', () => base, 3.2);
+  }
+
+  /** Ab jetzt umblenden statt fahren: Das Gerät schafft keine flüssige Bewegung. */
+  cutFromNowOn() {
+    this.reducedMotion = true;
+    this.moved = true;
+    const { move } = this;
+    if (!move) return;
+    this.move = null;
+    this.#fade();
+    move.resolve();
+  }
+
+  #fade() {
+    this.element.animate?.([{ opacity: 0 }, { opacity: 1 }], { duration: 350, easing: 'ease-out' });
   }
 
   get busy() {
@@ -316,10 +349,11 @@ export class CameraRig {
       const g = this.goal;
       const rest = Math.abs(o.az - g.az) + Math.abs(o.el - g.el) + Math.abs(o.dist - g.dist) + o.target.distanceTo(g.target);
       if (rest > 0.0005) {
-        o.az = damp(o.az, g.az, 9, dt);
-        o.el = damp(o.el, g.el, 9, dt);
-        o.dist = damp(o.dist, g.dist, 7, dt);
-        o.target.lerp(g.target, 1 - Math.exp(-7 * dt));
+        const step = this.reducedMotion ? Infinity : dt; // ohne Fahrten gleich ans Ziel
+        o.az = damp(o.az, g.az, 9, step);
+        o.el = damp(o.el, g.el, 9, step);
+        o.dist = damp(o.dist, g.dist, 7, step);
+        o.target.lerp(g.target, 1 - Math.exp(-7 * step));
         this.moved = true;
       }
       next = this.#orbitPose(o);
@@ -368,8 +402,9 @@ export class CameraRig {
     this.pose = next;
 
     // Bildmitte in die Fläche neben dem Bedienfeld rücken
-    const sx = damp(this.shift.x, this.inset.right / 2, 5, dt);
-    const sy = damp(this.shift.y, (this.inset.bottom - this.inset.top) / 2, 5, dt);
+    const slide = this.reducedMotion ? Infinity : dt;
+    const sx = damp(this.shift.x, this.inset.right / 2, 5, slide);
+    const sy = damp(this.shift.y, (this.inset.bottom - this.inset.top) / 2, 5, slide);
     if (Math.abs(sx - this.shift.x) + Math.abs(sy - this.shift.y) > 0.02) this.moved = true;
     this.shift = { x: sx, y: sy };
 

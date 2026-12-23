@@ -5,6 +5,7 @@ import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js'
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { CameraRig } from './camera.js';
 import { createLights } from './lights.js';
+import { Quality } from './quality.js';
 import { createRoom } from './room.js';
 import { Seats } from './seats.js';
 import { createStage } from './stage.js';
@@ -48,7 +49,26 @@ export function createScene(container, store, { image, onHover, onPick, onReady,
   composer.addPass(bloom);
   composer.addPass(new OutputPass());
 
-  let ratio = Math.min(devicePixelRatio || 1, 2);
+  const quality = new Quality(Math.min(devicePixelRatio || 1, 2));
+  let ratio = quality.max;
+  const setRatio = (next) => {
+    if (next === ratio) return;
+    ratio = next;
+    renderer.setPixelRatio(ratio);
+    composer.setPixelRatio(ratio);
+  };
+  let tier = 'full';
+  const setTier = (next) => {
+    if (next === tier) return;
+    tier = next;
+    const simple = tier === 'simple';
+    lights.setSimple(simple);
+    bloom.enabled = !simple;
+    for (const t of [composer.renderTarget1, composer.renderTarget2]) {
+      t.samples = simple ? 0 : 4;
+      t.dispose();
+    }
+  };
   const resize = () => {
     const w = container.clientWidth;
     const h = container.clientHeight;
@@ -58,6 +78,7 @@ export function createScene(container, store, { image, onHover, onPick, onReady,
     composer.setPixelRatio(ratio);
     composer.setSize(w, h);
     rig.resize(w, h);
+    quality.restart();
   };
   new ResizeObserver(resize).observe(container);
   resize();
@@ -104,10 +125,9 @@ export function createScene(container, store, { image, onHover, onPick, onReady,
   });
 
   /** Anderer Termin mit anderem Sitzplan: nur Tribüne und Sitze neu bauen, Bühne und Licht bleiben. */
-  const rebuild = () => {
-    hall = store.hall;
-    for (const old of [room.group, seats.group]) {
-      scene.remove(old);
+  let discarded = []; // erst nach dem nächsten Bild freigeben, sonst werden dieselben Shader neu übersetzt
+  const discard = () => {
+    for (const old of discarded) {
       old.traverse((o) => {
         o.geometry?.dispose();
         for (const m of [o.material].flat()) {
@@ -118,6 +138,12 @@ export function createScene(container, store, { image, onHover, onPick, onReady,
         if (o.isInstancedMesh) o.dispose();
       });
     }
+    discarded = [];
+  };
+  const rebuild = () => {
+    hall = store.hall;
+    discarded.push(room.group, seats.group);
+    scene.remove(room.group, seats.group);
     room = createRoom(hall);
     seats = new Seats(hall);
     seats.statusOf = store.status;
@@ -126,25 +152,34 @@ export function createScene(container, store, { image, onHover, onPick, onReady,
     rig.setInset(rig.inset);
     renderer.shadowMap.needsUpdate = true;
   };
-  store.subscribe(() => {
-    if (store.hall !== hall) rebuild();
+  const sync = () => {
+    if (store.hall !== hall) {
+      if (rig.busy) return; // Der Umbau dauert mehrere Bilder lang, `tick` holt ihn nach der Fahrt nach
+      rebuild();
+    }
     seats.refresh();
     stale = true;
-  });
+  };
+  store.subscribe(sync);
 
   // Auftakt: LED-Wand geht an, danach leuchten die freien Plätze Reihe für Reihe auf
   let led = 0;
   let intro = false;
+  let moving = false; // Kamera in Bewegung
   const tick = (dt, time) => {
     let dirty = false;
     if (imageReady && !intro) {
       intro = true;
+      if (!lockQuality) calibrate();
       onReady?.();
-      seats.refresh({ wave: !reducedMotion, instant: reducedMotion });
-      if (reducedMotion) led = 1;
+      const still = rig.reducedMotion;
+      seats.refresh({ wave: !still, instant: still });
+      if (still) led = 1;
       dirty = true;
     }
-    if (rig.update(dt)) stale = dirty = true;
+    if (store.hall !== hall && !rig.busy) sync();
+    moving = rig.update(dt);
+    if (moving) stale = dirty = true;
     if (intro && led < 1) {
       led = Math.min(1, led + dt / 2.4);
       dirty = true;
@@ -161,39 +196,89 @@ export function createScene(container, store, { image, onHover, onPick, onReady,
     stale = false;
 
     if (seats.update(dt)) dirty = true;
-    if (seats.tilted) {
+    // Der Schattenwurf zeichnet alle Sitze noch einmal: nicht während einer Fahrt, im Rundflug nur einmal am Ende
+    if (seats.tilted && !rig.busy && !(moving && seats.active.size)) {
       seats.tilted = false;
       renderer.shadowMap.needsUpdate = true;
     }
-    if (rig.mode !== 'select' && !reducedMotion) {
+    // Bewegte Lichtkegel lohnen beim Blick vom Sitz nur, wenn sie die Schärfe nicht kosten
+    if (rig.mode !== 'select' && !rig.reducedMotion && (moving || quality.moving === quality.resting)) {
       lights.update(time);
       dirty = true;
     }
     return dirty;
   };
 
-  // Langsame Geräte: erst Auflösung senken, dann das Leuchten abschalten
-  let slow = 0;
-  const watchSpeed = (dt) => {
-    if (lockQuality || document.hidden) return;
-    slow = dt > 0.034 ? slow + 1 : Math.max(0, slow - 0.5);
-    if (slow < 45) return;
-    slow = 0;
-    if (ratio > 0.8) {
-      ratio = Math.max(0.75, ratio * 0.78);
-      resize();
-    } else bloom.enabled = false;
+  /** Einfache Beleuchtung im Hintergrund übersetzen, damit der Wechsel mitten in einer Fahrt nicht stockt. */
+  let simple = 'none';
+  const prepareSimple = () => {
+    if (simple !== 'none' || tier === 'simple') return;
+    simple = 'busy';
+    const before = new Set(renderer.info.programs);
+    lights.setSimple(true);
+    renderer.setRenderTarget(composer.renderTarget1);
+    renderer.compile(scene, camera);
+    renderer.setRenderTarget(null);
+    lights.setSimple(false);
+    const fresh = renderer.info.programs.filter((p) => !before.has(p));
+    const wait = () => {
+      if (fresh.every((p) => p.isReady())) simple = 'ready';
+      else setTimeout(wait, 50);
+    };
+    wait();
+  };
+
+  const applyQuality = () => {
+    setTier(quality.tier);
+    if (quality.cuts && !rig.reducedMotion) {
+      rig.cutFromNowOn();
+      seats.refresh({ instant: true });
+      led = 1;
+    }
+  };
+
+  /** Hinter dem Ladebild: alles einmal in den Grafikspeicher laden, dann das Tempo an der teuersten Stelle messen. */
+  const calibrate = () => {
+    if (!container.clientWidth || !container.clientHeight) return;
+    const gl = renderer.getContext();
+    const pixel = new Uint8Array(4);
+    const draw = () => {
+      const start = performance.now();
+      render();
+      gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, pixel); // wartet, bis die Grafikkarte fertig ist
+      return performance.now() - start;
+    };
+    const culled = [];
+    scene.traverse((o) => {
+      if (o.frustumCulled) culled.push(o);
+      o.frustumCulled = false;
+    });
+    let warm = null;
+    rig.aimAtHeaviest();
+    quality.calibrate((next, size) => {
+      setTier(next);
+      setRatio(size);
+      if (warm !== next) draw(); // erstes Bild übersetzt Shader und lädt Texturen
+      warm = next;
+      for (const o of culled) o.frustumCulled = true;
+      const first = draw();
+      return first > 150 ? first : Math.min(first, draw(), draw());
+    });
+    applyQuality();
+    if (quality.moving < 1) prepareSimple();
   };
 
   let last = performance.now();
   let time = 0;
-  let frames = 0;
+  let restAt = 0;
+  let wasMoving = false;
   let redraw = false;
   let covered = false;
   renderer.shadowMap.needsUpdate = true;
   const render = () => {
     room.lamps.update(camera);
     composer.render();
+    if (discarded.length) discard();
   };
   // Nach einem Verlust des Grafikspeichers (Handy im Hintergrund, Treiberneustart) alles neu zeichnen
   canvas.addEventListener('webglcontextrestored', () => {
@@ -202,26 +287,43 @@ export function createScene(container, store, { image, onHover, onPick, onReady,
     redraw = true;
   });
   renderer.setAnimationLoop((now) => {
-    const real = (now - last) / 1000;
+    const ms = now - last;
     last = now;
-    const dt = Math.min(real, 0.05);
+    const dt = Math.min(ms / 1000, 0.05);
     time += dt;
-    if (tick(dt, time) || frames < 3) redraw = true;
-    if (redraw && !covered) {
-      redraw = false;
-      render();
-      frames += 1;
-      if (real < 0.5) watchSpeed(real);
+    if (tick(dt, time)) redraw = true;
+    if (covered || !intro) {
+      wasMoving = false;
+      return;
     }
+    if (moving) {
+      // Gezählt werden nur Abstände zwischen zwei Bildern derselben Bewegung
+      if (!wasMoving) quality.restart();
+      else if (!lockQuality && !document.hidden && quality.frame(ms, { steady: rig.mode === 'tour' && !rig.busy, simpleReady: simple === 'ready' })) {
+        applyQuality();
+        prepareSimple();
+      }
+      setRatio(quality.moving);
+      restAt = now + 150;
+    } else if (ratio !== quality.resting && now > restAt) {
+      setRatio(quality.resting);
+      redraw = true;
+    }
+    wasMoving = moving;
+    if (!redraw) return;
+    redraw = false;
+    render();
   });
+  document.addEventListener('visibilitychange', () => { wasMoving = false; });
 
   return {
     rig,
     get seats() { return seats; },
     renderer,
+    quality,
     async setImage(url) {
       await stage.led.show(url);
-      if (!reducedMotion) led = 0; // Wand geht mit dem neuen Motiv wieder an
+      if (!rig.reducedMotion) led = 0; // Wand geht mit dem neuen Motiv wieder an
       redraw = true;
     },
     /** Liegt der Saalplan davor, läuft alles weiter, wird aber erst danach wieder gezeichnet. */

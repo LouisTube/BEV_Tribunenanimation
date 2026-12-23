@@ -104,6 +104,18 @@ export function createStage() {
   return { group, led };
 }
 
+/** Bild neben der laufenden Seite entpacken lassen, sonst stockt beim Wechsel die Kamerafahrt. */
+async function loadImage(url) {
+  const texture = await new THREE.TextureLoader().loadAsync(url);
+  try {
+    texture.image = await createImageBitmap(texture.image, { imageOrientation: 'flipY', premultiplyAlpha: 'none' });
+    texture.flipY = false;
+  } catch {
+    // Ältere Browser entpacken es beim ersten Zeichnen
+  }
+  return texture;
+}
+
 /** LED-Wand: zeigt das Plakatmotiv, aus der Nähe mit sichtbarem Pixelraster. */
 function createLed() {
   const uniforms = { map: { value: null }, crop: { value: new THREE.Vector2(1, 1) }, uOn: { value: 0 }, uTime: { value: 0 } };
@@ -141,7 +153,7 @@ function createLed() {
   let latest = 0;
   const show = async (url) => {
     const call = (latest += 1);
-    const next = url ? await new THREE.TextureLoader().loadAsync(url).catch(() => null) : null;
+    const next = url ? await loadImage(url).catch(() => null) : null;
     if (call !== latest) return next?.dispose(); // inzwischen wurde ein anderes Motiv gewählt
     if (next) {
       next.colorSpace = THREE.SRGBColorSpace;
@@ -150,6 +162,7 @@ function createLed() {
       uniforms.crop.value.set(Math.min(1, 1 / ratio), Math.min(1, ratio));
     }
     uniforms.map.value?.dispose();
+    uniforms.map.value?.image.close?.();
     uniforms.map.value = next;
     return undefined;
   };

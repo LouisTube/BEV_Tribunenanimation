@@ -309,7 +309,7 @@ export class Seats {
   }
 
   hover(id) {
-    if (this.hovered === id) return;
+    if (this.hovered === id || (id && !this.slot.has(id))) return;
     const before = this.hovered;
     this.hovered = id;
     if (before) this.active.add(before);

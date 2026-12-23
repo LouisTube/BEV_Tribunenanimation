@@ -42,5 +42,10 @@ Verwaltung und Abendkasse laufen ohne 3D, damit sie auch auf alten Rechnern schn
 | drei Anmeldeseiten | eine unter `/intern`, die alten Adressen leiten weiter | gleiche Zugänge, weniger Wege |
 | „Neue Bestellung“ an der Kasse unfertig | vollständig, mit Kassieren in einem Schritt | wird am Abend gebraucht |
 
+**Flüssige Kamerafahrten.** Ziel sind mindestens 25 Bilder je Sekunde auf jedem Gerät (`src/scene/quality.js`). Hinter dem Ladebild misst die Seite,
+was das Gerät schafft. Danach richten sich Auflösung und Beleuchtung während der Fahrt, im Stillstand wird das Bild schärfer. Bricht das Tempo ein, regelt sie
+nach drei bis fünf Bildern nach. Reicht auch die einfachste Darstellung nicht, etwa ohne Grafikkarte, blendet sie um, statt zu ruckeln.
+Schatten und neue Sitzpläne werden nicht während einer Fahrt berechnet. Mit `?fix` in der Adresse bleibt alles auf höchster Qualität, nur für Prüfungen.
+
 **Grenzen dieser Version.** Keine Onlinezahlung (bezahlt wird an der Abendkasse, wie bisher). Zugänge legt man auf dem Server an.
 Termine, Preise und Texte sind Beispiele. Noch nicht auf einem Server ausgerollt.
