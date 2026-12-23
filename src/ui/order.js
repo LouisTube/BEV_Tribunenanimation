@@ -30,7 +30,7 @@ export function cart(tickets) {
   );
 }
 
-const clock = (ms) => new Date(ms).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' });
+const clock = (ms) => new Date(ms).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Berlin' });
 
 /** Bestellung mit Status, Bestätigung, QR-Code und Storno. `onChange` bekommt den neuen Stand. */
 export function orderView(order, settings, { code = '', onChange, onSay }) {

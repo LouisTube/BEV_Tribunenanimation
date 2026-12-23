@@ -65,7 +65,6 @@ export function createPanel(root, store, { settings, events, user, onShow, onEve
     page = 'route';
     step = next;
     single.replaceChildren(); // sonst gäbe es Feldnamen doppelt
-    single.replaceChildren(); // sonst gäbe es Feldnamen doppelt
     openForm = null;
     if (step === 'details' && !staff) prepareCaptcha();
     render();
@@ -76,10 +75,6 @@ export function createPanel(root, store, { settings, events, user, onShow, onEve
   }
   function open(name, label, ...content) {
     page = name;
-    openForm = null;
-    bodies.details.replaceChildren();
-    bodies.check.replaceChildren();
-    bodies.ticket.replaceChildren();
     openForm = null;
     bodies.details.replaceChildren();
     bodies.check.replaceChildren();
@@ -268,6 +263,7 @@ export function createPanel(root, store, { settings, events, user, onShow, onEve
     return bodies.ticket.replaceChildren(orderPage(''), el('button', { class: 'link', type: 'button', onclick: restart }, 'Weitere Karten bestellen'));
   }
   function restart() {
+    page = 'route';
     order = null;
     store.setOwn([]);
     onOrder(null);

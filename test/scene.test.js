@@ -12,7 +12,7 @@ vi.mock('../src/scene/textures.js', () => ({
 }));
 
 describe('Sitze', () => {
-  const hall = createHall({ rows: [{ label: 'A', type: 'chair', seats: '1-2' }, { label: 'B', seats: '1-3' }] });
+  const hall = createHall({ rows: [{ label: 'A', cells: '11.' }, { label: 'B', cells: '111' }] });
   const booked = new Set(['B-1', 'B-2']);
   const selected = new Set();
   const seats = new Seats(hall);

@@ -171,6 +171,9 @@ body { height: 100dvh; overflow: hidden; display: flex; flex-direction: column; 
   .brand img { width: 92px; }
   .panel { top: auto; left: 0; right: 0; width: auto; max-height: 52dvh; padding: 16px 18px calc(14px + env(safe-area-inset-bottom)); border-radius: 10px 10px 0 0; }
   .show { display: none; }
+  .panel[data-step='show'] .show { display: block; padding-bottom: 14px; }
+  .panel[data-step='show'] .show-title { font-size: 1.25rem; }
+  #app:has(.panel:is([data-step='details'], [data-step='check'], [data-step='ticket'], [data-step='order'], [data-step='find'], [data-step='request'])) .legend { display: none; }
   .stop { padding-bottom: 0; }
   .stop::before { bottom: 0; }
   .stop:not([data-state='current']) { display: none; }

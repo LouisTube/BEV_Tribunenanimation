@@ -305,7 +305,7 @@ function createLamps() {
   group.add(b.build({ cast: false }), canGroup, glow);
 
   const m = new THREE.Matrix4();
-  const one = new THREE.Vector3(1.5, 1.5, 1.5);
+  const size = new THREE.Vector3();
   const at = new THREE.Vector3();
   return {
     group,
@@ -313,7 +313,12 @@ function createLamps() {
       // Von der Bühne aus gesehen hingen die Scheinwerfer sonst groß im Bild
       canGroup.visible = camera.position.z > -4.2;
       glow.count = canGroup.visible ? spots.length : pendants;
-      spots.forEach(([x, gy, gz], i) => glow.setMatrixAt(i, m.compose(at.set(x, gy + 0.05, gz), camera.quaternion, one)));
+      spots.forEach(([x, gy, gz], i) => {
+        at.set(x, gy + 0.05, gz);
+        // Beim Vorbeiflug würde der Lichthof das ganze Bild ausbleichen
+        size.setScalar(1.5 * THREE.MathUtils.smoothstep(at.distanceTo(camera.position), 0.9, 2.8));
+        glow.setMatrixAt(i, m.compose(at, camera.quaternion, size));
+      });
       glow.instanceMatrix.needsUpdate = true;
     },
   };
