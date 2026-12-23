@@ -129,16 +129,29 @@ export function createRoom(hall) {
   }
   shell.add(mat.edge, box(right - left, 0.02, 0.012, (left + right) / 2, 0.05, first.z - 0.53));
 
-  // Technikinsel: füllt die Lücke neben den kürzeren hinteren Reihen
-  const tail = cinemaRows.filter((r) => Math.max(...r.seats.map((s) => s.x)) < Math.max(...xs) - 1);
-  if (tail.length) {
-    const from = Math.max(...tail.flatMap((r) => r.seats.map((s) => s.x))) + 0.98;
-    const y = tail[0].y;
-    const z0 = tail[0].z - 0.35;
-    const w = right - from;
-    const cx = (from + right) / 2;
+  // Gänge zwischen den Blöcken: Zwischenstufe und Stufenlicht je Reihe
+  for (const r of cinemaRows) {
+    r.seats.slice(1).forEach((seat, i) => {
+      const before = r.seats[i];
+      if (seat.column - before.column < 1.9) return;
+      const from = before.x + LAYOUT.seatPitch / 2 + 0.05;
+      const w = seat.x - LAYOUT.seatPitch / 2 - 0.05 - from;
+      const z0 = r.z - 0.52;
+      const rise = r === cinemaRows[0] ? r.y : LAYOUT.rowRise;
+      fine.add(mat.alu, box(w, rise / 2, 0.36, from + w / 2, r.y - rise * 0.75, z0 - 0.18));
+      shell.add(mat.edge, box(w - 0.06, 0.018, 0.012, from + w / 2, r.y - 0.02, z0 - 0.03));
+    });
+  }
+
+  // Technikinsel hinter der letzten Reihe, neben der roten Wand
+  {
+    const from = 2.5;
+    const y = last.y;
+    const z0 = standBack + 0.15;
+    const w = right - from - 1.4;
+    const cx = from + w / 2;
     fine.add(mat.black, box(w, 1.18, 0.06, cx, y + 0.59, z0), box(w, 0.06, 0.8, cx, y + 1.15, z0 + 0.4));
-    fine.add(mat.black, box(0.06, 1.18, standBack - z0, from, y + 0.59, (standBack + z0) / 2));
+    fine.add(mat.black, box(0.06, 1.18, 0.8, from, y + 0.59, z0 + 0.4));
     const screen = new THREE.MeshBasicMaterial({ color: new THREE.Color('#7f9fc4').multiplyScalar(0.55) });
     screen.userData.noShadow = true;
     for (let i = 0; i < 3; i += 1) {
@@ -252,11 +265,13 @@ function createLamps() {
     b.add(bulb, new THREE.SphereGeometry(0.1, 12, 8).translate(x, y + 0.08, z));
   }
   // Vier Scheinwerfer über der Bühne, die warm in den Saal leuchten
+  const cans = new Batch();
+  const pendants = spots.length;
   for (const x of [-5, -2.9, 2.9, 5]) {
     const can = [new THREE.CylinderGeometry(0.17, 0.13, 0.4, 16, 1, true), new THREE.CircleGeometry(0.15, 20).rotateX(-Math.PI / 2).translate(0, 0.17, 0)];
     can.forEach((g) => g.rotateX(1.95).translate(x, 7.25, -4.6));
-    b.add(steel, can[0], rod([x, 7.3, -4.6], [x, 8.4, -4.6], 0.02));
-    b.add(bulb, can[1]);
+    cans.add(steel, can[0], rod([x, 7.3, -4.6], [x, 8.4, -4.6], 0.02));
+    cans.add(bulb, can[1]);
     spots.push([x, 7.15, -4.4]);
   }
   const glow = new THREE.InstancedMesh(
@@ -280,7 +295,8 @@ function createLamps() {
     b.add(steel, box(0.3, 0.1, 0.24, x, y - 0.12, z), box(0.03, 0.34, 0.12, x - 0.17, y - 0.3, z), box(0.03, 0.34, 0.12, x + 0.17, y - 0.3, z));
     b.add(steel, softBox(0.27, 0.4, 0.27, 0.09, [5, 5, 5]).rotateX(0.55).rotateY(yaw).translate(x, y - 0.42, z));
   }
-  group.add(b.build({ cast: false }), glow);
+  const canGroup = cans.build({ cast: false });
+  group.add(b.build({ cast: false }), canGroup, glow);
 
   const m = new THREE.Matrix4();
   const one = new THREE.Vector3(1.5, 1.5, 1.5);
@@ -288,6 +304,9 @@ function createLamps() {
   return {
     group,
     update(camera) {
+      // Von der Bühne aus gesehen hingen die Scheinwerfer sonst groß im Bild
+      canGroup.visible = camera.position.z > -4.2;
+      glow.count = canGroup.visible ? spots.length : pendants;
       spots.forEach(([x, gy, gz], i) => glow.setMatrixAt(i, m.compose(at.set(x, gy + 0.05, gz), camera.quaternion, one)));
       glow.instanceMatrix.needsUpdate = true;
     },

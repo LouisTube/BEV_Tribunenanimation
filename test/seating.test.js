@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import hallData from '../src/data/hall.json';
+import layout from './ticketseite-layout.json';
 import { createHall, demoBookings, parseSeats } from '../src/seating.js';
 
 describe('parseSeats', () => {
@@ -41,6 +42,21 @@ describe('createHall', () => {
     expect(hall.byId.get('1-1').y).toBe(0);
     expect(hall.byId.get('3-1').y).toBeGreaterThan(hall.byId.get('2-1').y);
     expect(hall.byId.get('3-1').z).toBeGreaterThan(hall.byId.get('2-1').z);
+  });
+  it('hält Gänge frei, ohne die Zählung zu unterbrechen', () => {
+    const h = createHall({ rows: [{ label: 'A', offset: 4, seats: '1-2' }, { label: 'B', seats: '1-2, _2, 3-4' }] });
+    expect(h.rows[1].seats.map((s) => [s.number, s.column])).toEqual([[1, 1], [2, 2], [3, 5], [4, 6]]);
+    expect(h.byId.get('A-1').x).toBeCloseTo(h.byId.get('B-3').x);
+  });
+  it('stimmt Platz für Platz mit der Vorlage der Ticketseite überein', () => {
+    const real = createHall(hallData);
+    expect(real.rows.map((r) => r.label)).toEqual(Object.keys(layout));
+    for (const row of real.rows) {
+      const cells = Array(27).fill(0);
+      for (const s of row.seats) cells[s.column - 1] = s.number;
+      expect(cells, `Reihe ${row.label}`).toEqual(layout[row.label]);
+    }
+    expect(real.seats).toHaveLength(268);
   });
   it('lehnt doppelte Reihen ab', () => {
     expect(() => createHall({ rows: [{ label: '1', seats: '1' }, { label: '1', seats: '2' }] })).toThrow(/Reihe 1/);

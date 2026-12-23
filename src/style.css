@@ -180,7 +180,7 @@ h2:focus { outline: none; }
 .plan-head .btn { background: var(--paper); box-shadow: none; }
 .plan-head .btn:hover { background: var(--green-light); color: var(--ink); }
 .plan-scroll { flex: 1; overflow: auto; display: grid; place-items: safe center; padding: 12px var(--edge); }
-.plan-sheet { --cell: clamp(28px, min((100vw - var(--panel-w) - 110px) / 21, (100dvh - 260px) / 12.5), 46px); width: max-content; }
+.plan-sheet { --cell: clamp(26px, min((100vw - var(--panel-w) - 90px) / (var(--cols) + 2.4), (100dvh - 260px) / 12.5), 46px); width: max-content; }
 .plan-row { display: grid; grid-template-columns: calc(var(--cell) * 1.2) repeat(var(--cols), var(--cell)) calc(var(--cell) * 1.2); height: var(--cell); margin-bottom: 4px; align-items: center; }
 .plan-row.chair { margin-top: calc(var(--cell) * .45); }
 .plan-label { color: #c9c5d2; font-weight: 600; text-align: center; font-size: .9375rem; grid-row: 1; }

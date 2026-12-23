@@ -10,7 +10,7 @@ export function createPlan(root, store, { onPick, onClose }) {
   const { hall } = store;
   const buttons = new Map();
   const width = hall.maxColumn - hall.minColumn + 1;
-  const grid = el('div', { class: 'plan-grid', role: 'group', 'aria-label': 'Sitzplätze', style: `--cols:${width}` });
+  const grid = el('div', { class: 'plan-grid', role: 'group', 'aria-label': 'Sitzplätze' });
 
   for (const row of [...hall.rows].reverse()) {
     const line = el('div', { class: `plan-row ${row.type}`, role: 'group', 'aria-label': `Reihe ${row.label}` });
@@ -28,7 +28,7 @@ export function createPlan(root, store, { onPick, onClose }) {
 
   root.append(
     el('div', { class: 'plan-head' }, el('h2', { id: 'plan-title', tabindex: '-1' }, 'Saalplan'), el('button', { class: 'btn outline', onclick: onClose }, 'Zum 3D-Saal')),
-    el('div', { class: 'plan-scroll', tabindex: '-1' }, el('div', { class: 'plan-sheet' }, grid, el('div', { class: 'plan-stage' }, 'Bühne'))),
+    el('div', { class: 'plan-scroll', tabindex: '-1' }, el('div', { class: 'plan-sheet', style: `--cols:${width}` }, grid, el('div', { class: 'plan-stage' }, 'Bühne'))),
   );
 
   let current = null;

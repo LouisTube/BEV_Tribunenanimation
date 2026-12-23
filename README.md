@@ -19,25 +19,27 @@ Danach <http://localhost:5173> öffnen. `npm test` prüft Sitzplan, Buchungslogi
 Alle Reihen stehen in `src/data/hall.json`. Saal, Saalplan und Belegung bauen sich daraus auf.
 
 ```json
-{ "label": "11", "type": "cinema", "seats": "17-5" }
+{ "label": "K", "type": "cinema", "seats": "1-4, _2, 5-21" }
 ```
 
-- `seats`: Bereiche und einzelne Plätze, Lücken durch Komma, zum Beispiel `"23-14, 12-5"`
+- `seats`: Bereiche und einzelne Plätze. `_2` lässt zwei Sitzbreiten Gang frei
 - `type`: `cinema` (blauer Kinosessel auf der Tribüne) oder `chair` (Stuhl auf dem Hallenboden)
-- `offset`: verschiebt eine Reihe um Sitzbreiten, falls gleiche Nummern nicht übereinander stehen
+- `offset`: rückt eine Reihe um Sitzbreiten ein, wie Reihe A
 - Reihenfolge: von der Bühne nach hinten
 
-> **Noch vorläufig.** Die Reihen sind vom Foto der Tribüne abgelesen, weil
-> `ticket.buehnenersatzverkehr.de/app/seating` beim Bauen nicht erreichbar war. Vor dem Einsatz abgleichen und
-> dann `"source": "official"` setzen. Damit verschwindet auch der Hinweis auf der Seite.
-> Auf dem Foto nicht sichtbar und deshalb angenommen: die Plätze am rechten Rand der Reihen 1 und 2
-> sowie die Zählung der Reihen (Stuhlreihe = Reihe 1).
+Die Reihen entsprechen der Sitzplanvorlage aus `ticket.buehnenersatzverkehr.de/app/seating` (Stand 23.12.2026):
+Reihe A mit 19, B bis J mit 23, K und L mit 21 Plätzen, zusammen 268. Ein Test vergleicht jeden Platz mit
+`test/ticketseite-layout.json`. Wird der Plan bewusst geändert, muss diese Datei mitgeändert werden.
+
+> Für einzelne Vorstellungen kann im Ticketsystem ein abweichender Plan hinterlegt sein. Er kommt dort von
+> `api.buehnenersatzverkehr.de` und ist hier nicht berücksichtigt.
 
 ## Echte Buchungen anbinden
 
 `src/store.js` ist die einzige Stelle mit Buchungslogik.
 
-- Belegte Plätze: `createStore({ booked: new Set(['4-9', …]) })` in `src/main.js` statt `demoBookings(hall)`
+- Belegte Plätze: `createStore({ booked: new Set(['D-9', …]) })` in `src/main.js` statt `demoBookings(hall)`
+- Das bestehende System kennt dafür `app/ticket/getSeatsTaken/<Vorstellung>` (belegte Plätze, dort als `D9` geschrieben)
 - Reservieren: `reserve({ name, email })` durch den Aufruf des Servers ersetzen. Der Server muss selbst prüfen,
   ob die Plätze noch frei sind. Meldet er einen Konflikt, zeigt das Formular die Fehlermeldung an.
 

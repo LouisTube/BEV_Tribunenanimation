@@ -40,7 +40,7 @@ describe('Kamera', () => {
   it.each([[1440, 900], [390, 844]])('wechselt bei %i x %i ohne Sprung zwischen allen Ansichten', (w, h) => {
     const rig = rigFor(w, h);
     rig.update(DT);
-    const steps = [() => rig.toSelect(), () => rig.toSeat(hall.byId.get('12-12')), () => rig.toSelect({ keep: true }), () => rig.toTour()];
+    const steps = [() => rig.toSelect(), () => rig.toSeat(hall.rows.at(-1).seats[8]), () => rig.toSelect({ keep: true }), () => rig.toTour()];
     for (const step of steps) {
       step();
       const top = drive(rig, 6);

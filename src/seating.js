@@ -10,25 +10,37 @@ export const LAYOUT = {
   rowRise: 0.29,
 };
 
-/** "23-20, 18, 5-1" → [23, 22, 21, 20, 18, 5, 4, 3, 2, 1] */
-export function parseSeats(spec) {
+/**
+ * "1-4, _2, 5-7" → Plätze 1 bis 4, zwei Sitzbreiten Gang, Plätze 5 bis 7.
+ * `shift` ist die Breite aller Gänge vor dem Platz.
+ */
+function parseRow(spec) {
+  let shift = 0;
   const list = Array.isArray(spec)
-    ? spec.map(Number)
+    ? spec.map((n) => ({ number: Number(n), shift }))
     : String(spec).split(',').flatMap((part) => {
+        const gap = part.trim().match(/^_(\d+)$/);
+        if (gap) {
+          shift += Number(gap[1]);
+          return [];
+        }
         const m = part.trim().match(/^(\d+)(?:\s*-\s*(\d+))?$/);
         if (!m) throw new Error(`Sitzangabe nicht lesbar: "${part.trim()}"`);
         const from = Number(m[1]);
         const to = m[2] === undefined ? from : Number(m[2]);
         const step = to >= from ? 1 : -1;
-        return Array.from({ length: Math.abs(to - from) + 1 }, (_, i) => from + i * step);
+        return Array.from({ length: Math.abs(to - from) + 1 }, (_, i) => ({ number: from + i * step, shift }));
       });
-  if (new Set(list).size !== list.length) throw new Error(`Platz doppelt in "${spec}"`);
+  if (new Set(list.map((s) => s.number)).size !== list.length) throw new Error(`Platz doppelt in "${spec}"`);
   return list;
 }
 
+/** "23-20, 18" → [23, 22, 21, 20, 18] */
+export const parseSeats = (spec) => parseRow(spec).map((s) => s.number);
+
 /**
  * Baut aus der Saaldatei Reihen und Plätze mit Position.
- * Gleiche Platznummern stehen übereinander; `offset` verschiebt eine Reihe um Sitzbreiten.
+ * Gleiche Spalten stehen übereinander; `offset` verschiebt eine Reihe um Sitzbreiten.
  * Hohe Nummern liegen bei positivem x, also vom Publikum aus rechts.
  */
 export function createHall(data) {
@@ -37,10 +49,10 @@ export function createHall(data) {
     const label = String(row.label);
     if (seen.has(label)) throw new Error(`Reihe ${label} ist doppelt angelegt`);
     seen.add(label);
-    return { label, type: row.type ?? 'cinema', offset: row.offset ?? 0, numbers: parseSeats(row.seats) };
+    return { label, type: row.type ?? 'cinema', offset: row.offset ?? 0, places: parseRow(row.seats) };
   });
 
-  const columns = parsed.flatMap((r) => r.numbers.map((n) => n + r.offset));
+  const columns = parsed.flatMap((r) => r.places.map((p) => p.number + p.shift + r.offset));
   const center = (Math.min(...columns) + Math.max(...columns)) / 2;
 
   let tier = 0;
@@ -49,15 +61,16 @@ export function createHall(data) {
     const z = onFloor ? LAYOUT.chairRowZ : LAYOUT.firstRowZ + tier * LAYOUT.rowPitch;
     const y = onFloor ? 0 : LAYOUT.firstRowY + tier * LAYOUT.rowRise;
     if (!onFloor) tier += 1;
-    const seats = row.numbers
-      .map((number) => ({
+    const seats = row.places
+      .map(({ number, shift }) => ({ number, column: number + shift + row.offset }))
+      .map(({ number, column }) => ({
         id: `${row.label}-${number}`,
         row: row.label,
         rowIndex: index,
         number,
         type: row.type,
-        column: number + row.offset,
-        x: (number + row.offset - center) * LAYOUT.seatPitch,
+        column,
+        x: (column - center) * LAYOUT.seatPitch,
         y,
         z,
       }))
