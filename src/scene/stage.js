@@ -4,7 +4,7 @@ import { Batch, box, branch, rod } from './geometry.js';
 import { concreteTexture, curtainTexture, woodTexture } from './textures.js';
 import { ROOM } from './room.js';
 
-export const STAGE = { y: 0.55, front: -3.6, back: -13.4 };
+const STAGE = { y: 0.55, front: -3.6, back: -13.4 };
 export const LED = { width: 9.2, height: 9.2 / (1298 / 694), y: 3.55, z: -12.9 };
 
 const std = (p) => new THREE.MeshStandardMaterial({ roughness: 0.9, ...p });

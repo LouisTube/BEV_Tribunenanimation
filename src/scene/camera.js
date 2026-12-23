@@ -308,10 +308,10 @@ export class CameraRig {
     t.y = clamp(t.y, 0.8, 4.4);
   }
 
-  update(dt, { tourSpeed = 1 } = {}) {
+  update(dt) {
     let next;
     const o = this.orbit;
-    if (this.mode === 'tour' && !this.reducedMotion) this.tourTime += dt * tourSpeed;
+    if (this.mode === 'tour' && !this.reducedMotion) this.tourTime += dt;
     if (this.mode === 'select' && !this.move) {
       const g = this.goal;
       const rest = Math.abs(o.az - g.az) + Math.abs(o.el - g.el) + Math.abs(o.dist - g.dist) + o.target.distanceTo(g.target);
@@ -349,7 +349,7 @@ export class CameraRig {
       this.moved = true;
     } else if (this.mode === 'tour') {
       next = this.#tourPose();
-      this.moved = true;
+      if (!this.reducedMotion) this.moved = true;
     } else if (this.mode === 'seat') {
       const l = this.look;
       if (Math.abs(l.yaw - l.goalYaw) + Math.abs(l.pitch - l.goalPitch) > 1e-4) this.moved = true;

@@ -8,8 +8,8 @@ const corners = hall.rows.flatMap((r) => [
   [r.seats[0].x - 0.8, r.y, r.z - 0.4],
   [r.seats.at(-1).x + 0.8, r.y + 1.25, r.z],
 ]);
-const rigFor = (clientWidth, clientHeight) =>
-  new CameraRig({ clientWidth, clientHeight, addEventListener() {} }, { left: -6, right: 6, corners });
+const rigFor = (clientWidth, clientHeight, options) =>
+  new CameraRig({ clientWidth, clientHeight, addEventListener() {} }, { left: -6, right: 6, corners }, options);
 
 const DT = 1 / 60;
 /** Fährt `seconds` lang und liefert die größte Änderung je Bild: Tempo (m/s), Tempowechsel (m/s), Blickwinkel (Grad). */
@@ -61,5 +61,18 @@ describe('Kamera', () => {
     rig.update(DT);
     const after = rig.camera.position.clone().sub(p).divideScalar(DT);
     expect(after.distanceTo(before)).toBeLessThan(1.5);
+  });
+  it('meldet bei reduzierter Bewegung nur dann ein neues Bild, wenn sich die Ansicht ändert', () => {
+    const rig = rigFor(1440, 900, { reducedMotion: true });
+    expect(rig.update(DT)).toBe(true);
+    expect(rig.update(DT)).toBe(false);
+    rig.resize(1200, 800);
+    expect(rig.update(DT)).toBe(true);
+    rig.toSelect();
+    expect(rig.update(DT)).toBe(true);
+    expect(rig.update(DT)).toBe(false);
+    rig.toTour();
+    expect(rig.update(DT)).toBe(true);
+    expect(rig.update(DT)).toBe(false);
   });
 });

@@ -12,7 +12,7 @@ npm install
 npm run dev
 ```
 
-Danach <http://localhost:5173> öffnen. `npm test` prüft Sitzplan, Buchungslogik und Kamerafahrten, `npm run build` erzeugt `dist/`.
+Danach <http://localhost:5173> öffnen. `npm test` prüft Sitzplan, Buchungslogik, Kamerafahrten und Build, `npm run build` erzeugt `dist/`.
 
 ## Sitzreihen ändern
 
@@ -44,6 +44,31 @@ Rollstuhlplätze sind A1 bis A6. Vergebene Plätze stehen in `src/data/bookings.
 - Das bestehende System kennt dafür `app/ticket/getSeatsTaken/<Vorstellung>` (belegte Plätze, dort als `D9` geschrieben)
 - Reservieren: `reserve({ name, email })` durch den Aufruf des Servers ersetzen. Der Server muss selbst prüfen,
   ob die Plätze noch frei sind. Meldet er einen Konflikt, zeigt das Formular die Fehlermeldung an.
+
+## Sicherheit vor dem Livegang
+
+Der Build trägt eine Inhaltsrichtlinie (CSP) im HTML, siehe `vite.config.js`: nur eigene Dateien, keine eingebetteten Skripte oder
+Styles. Spricht die Seite später mit einem Server unter anderer Adresse, muss diese dort in `connect-src` stehen.
+
+Diese Angaben kann nur der Webserver mitschicken:
+
+```
+Content-Security-Policy: frame-ancestors 'self'
+X-Content-Type-Options: nosniff
+Referrer-Policy: strict-origin-when-cross-origin
+Strict-Transport-Security: max-age=31536000
+```
+
+Wird die Seite in eine andere Domain eingebettet, gehört diese zu `frame-ancestors`.
+
+Alles im Browser lässt sich umgehen. Der Buchungsserver muss deshalb selbst:
+
+- Plätze prüfen: vorhanden, nicht gesperrt, noch frei, höchstens die erlaubte Anzahl, Rollstuhlplätze nur als Anfrage.
+  Prüfen und Buchen in einem Schritt, sonst bekommen zwei Leute denselben Platz
+- Name und E-Mail prüfen (Länge, Format, keine Zeilenumbrüche) und in E-Mails und Verwaltung als Text ausgeben
+- die Reservierungsnummer vergeben und sie allein nicht als Zugang zur Buchung gelten lassen
+- Anfragen begrenzen und gegen fremde Seiten absichern (CSRF)
+- bei der Belegung nur Platznummern ausgeben, keine Namen
 
 ## Aufbau
 

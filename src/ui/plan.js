@@ -71,6 +71,7 @@ export function createPlan(root, store, { onPick, onClose }) {
   const render = () => {
     for (const [id, b] of buttons) {
       const status = store.status(id);
+      if (b.dataset.status === status) continue;
       b.dataset.status = status;
       const seat = hall.byId.get(id);
       b.setAttribute('aria-label', `${seatName(seat)}${seat.wheelchair ? ', Rollstuhlplatz auf Anfrage' : ''}, ${WORD[status]}`);

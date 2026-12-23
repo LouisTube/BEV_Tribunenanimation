@@ -91,6 +91,20 @@ describe('Reservierung', () => {
     storage.setItem('bev.reservations', '{kaputt');
     expect(() => createStore({ hall, booked: new Set(), storage })).not.toThrow();
   });
+  it.each([
+    ['null'],
+    ['{"seats":["1-2"]}'],
+    ['[null, 7, "x", {"seats":"1-2"}, {"seats":{"length":3}}]'],
+    ['[{"seats":[null, {}, ["1-2"], "__proto__", "9-9"]}]'],
+    ['{"__proto__":{"seats":["1-2"]}}'],
+  ])('übergeht fremde Inhalte im Speicher: %s', async (content) => {
+    storage.setItem('bev.reservations', content);
+    const s = createStore({ hall, storage });
+    expect(s.freeCount()).toBe(6);
+    s.toggle('1-2');
+    await s.reserve({ name: 'A', email: 'a@b.de' });
+    expect(createStore({ hall, storage }).status('1-2')).toBe('booked');
+  });
   it('setzt Testreservierungen zurück', async () => {
     store.toggle('1-2');
     await store.reserve({ name: 'A', email: 'a@b.de' });

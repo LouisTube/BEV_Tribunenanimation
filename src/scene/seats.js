@@ -96,7 +96,7 @@ function chairGeometry() {
     back,
     cushion,
     hinge: new THREE.Vector3(0, 0.45, 0.12),
-    frame: mergeGeometries(frame.map((g) => g.toNonIndexed())),
+    frame: mergeGeometries(frame),
   };
 }
 
@@ -107,7 +107,7 @@ function armGeometry() {
     v.z *= 1.25 - 0.4 * (v.y / 0.6 + 0.5);
   }).translate(0, 0.31, 0);
   const foot = softBox(0.05, 0.03, 0.34, 0.012, [1, 1, 3]).translate(0, 0.015, 0);
-  return mergeGeometries([pad, post, foot].map((g) => g.toNonIndexed()));
+  return mergeGeometries([pad, post, foot]);
 }
 
 class SeatKind {
@@ -164,6 +164,7 @@ export class Seats {
     this.group = new THREE.Group();
     this.hovered = null;
     this.active = new Set();
+    this.tilted = false; // eine Sitzfläche hat sich bewegt, der Schattenwurf ist veraltet
     this.statusOf = () => 'free';
 
     const map = seatBackTexture();
@@ -245,9 +246,7 @@ export class Seats {
     const one = new THREE.Vector3(1, 1, 1);
     hall.seats.forEach((s, i) => {
       const chair = s.type === 'chair';
-      q.setFromEuler(e.set(chair ? 0.15 : -0.0, Math.PI, 0, 'YXZ'));
-      if (!chair) q.setFromEuler(e.set(-RECLINE, Math.PI, 0, 'YXZ'));
-      else q.setFromEuler(e.set(-RECLINE * 0.7, Math.PI, 0, 'YXZ'));
+      q.setFromEuler(e.set(chair ? -RECLINE * 0.7 : -RECLINE, Math.PI, 0, 'YXZ'));
       const at = chair ? new THREE.Vector3(s.x, s.y + 0.86, s.z + 0.135) : new THREE.Vector3(s.x, s.y + 1.045, s.z + 0.078);
       mesh.setMatrixAt(i, M.compose(at, q, one));
       offset.setXY(i, ...atlas.index.get(String(s.number)));
@@ -299,6 +298,7 @@ export class Seats {
       if (wave) state.delay = 1.1 + 0.13 * s.rowIndex + Math.abs(s.x) * 0.05;
       if (instant) {
         const t = this.target(s.id);
+        this.tilted = true;
         state.color.copy(t.color);
         state.label.copy(t.label);
         Object.assign(state, { glow: t.glow, tilt: t.tilt, labelGlow: t.labelGlow, delay: 0 });
@@ -332,6 +332,7 @@ export class Seats {
         continue;
       }
       const t = this.target(id);
+      if (state.tilt !== t.tilt && !this.slot.get(id).kind.locked) this.tilted = true;
       state.color.lerp(t.color, k);
       state.label.lerp(t.label, k);
       state.glow += (t.glow - state.glow) * k;

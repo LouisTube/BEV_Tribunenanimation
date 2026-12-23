@@ -66,6 +66,7 @@ export function createScene(container, store, { onHover, onPick, onReady, lockQu
   const ndc = new THREE.Vector2();
   let pointer = null;
   let press = null;
+  let stale = true; // Zeiger, Ansicht oder Belegung haben sich geändert: Platz unter dem Zeiger neu bestimmen
   let byPointer = false; // Hervorhebungen aus der Platzliste nicht überschreiben
   const idAt = (x, y) => {
     const r = canvas.getBoundingClientRect();
@@ -80,6 +81,7 @@ export function createScene(container, store, { onHover, onPick, onReady, lockQu
     canvas.style.cursor = id && ['free', 'selected'].includes(store.status(id)) ? 'pointer' : '';
     onHover(id, x, y);
   };
+  for (const type of ['pointermove', 'pointerdown', 'pointerup', 'pointercancel']) canvas.addEventListener(type, () => { stale = true; });
   canvas.addEventListener('pointermove', (e) => {
     if (press && Math.hypot(e.clientX - press.x, e.clientY - press.y) > 7) press.dragged = true;
     if (e.pointerType !== 'touch') pointer = { x: e.clientX, y: e.clientY };
@@ -100,19 +102,24 @@ export function createScene(container, store, { onHover, onPick, onReady, lockQu
     if (id) onPick(id);
   });
 
-  store.subscribe(() => seats.refresh());
+  store.subscribe(() => {
+    seats.refresh();
+    stale = true;
+  });
 
   // Auftakt: LED-Wand geht an, danach leuchten die freien Plätze Reihe für Reihe auf
   let led = 0;
   let intro = false;
   const tick = (dt, time) => {
+    let dirty = false;
     if (imageReady && !intro) {
       intro = true;
       onReady?.();
       seats.refresh({ wave: !reducedMotion, instant: reducedMotion });
       if (reducedMotion) led = 1;
+      dirty = true;
     }
-    let dirty = rig.update(dt);
+    if (rig.update(dt)) stale = dirty = true;
     if (intro && led < 1) {
       led = Math.min(1, led + dt / 2.4);
       dirty = true;
@@ -121,18 +128,20 @@ export function createScene(container, store, { onHover, onPick, onReady, lockQu
     stage.led.uniforms.uTime.value = time;
     lights.setLed(led);
 
-    if (rig.mode === 'select' && !rig.busy) {
+    if (stale && rig.mode === 'select' && !rig.busy) {
       const id = pointer && !press?.dragged ? idAt(pointer.x, pointer.y) : null;
       setHover(id, pointer?.x, pointer?.y);
       if (pointer && !id) canvas.style.cursor = press ? 'grabbing' : 'grab';
-    } else setHover(null);
+    } else if (stale) setHover(null);
+    stale = false;
 
-    if (seats.update(dt)) {
+    if (seats.update(dt)) dirty = true;
+    if (seats.tilted) {
+      seats.tilted = false;
       renderer.shadowMap.needsUpdate = true;
-      dirty = true;
     }
-    if (rig.mode !== 'select') {
-      if (!reducedMotion) lights.update(time);
+    if (rig.mode !== 'select' && !reducedMotion) {
+      lights.update(time);
       dirty = true;
     }
     return dirty;
@@ -154,18 +163,27 @@ export function createScene(container, store, { onHover, onPick, onReady, lockQu
   let last = performance.now();
   let time = 0;
   let frames = 0;
+  let redraw = false;
+  let covered = false;
   renderer.shadowMap.needsUpdate = true;
   const render = () => {
     room.lamps.update(camera);
     composer.render();
   };
+  // Nach einem Verlust des Grafikspeichers (Handy im Hintergrund, Treiberneustart) alles neu zeichnen
+  canvas.addEventListener('webglcontextrestored', () => {
+    renderer.shadowMap.needsUpdate = true;
+    lights.stageShadow.needsUpdate = true;
+    redraw = true;
+  });
   renderer.setAnimationLoop((now) => {
     const real = (now - last) / 1000;
     last = now;
     const dt = Math.min(real, 0.05);
     time += dt;
-    const dirty = tick(dt, time);
-    if (dirty || frames < 3) {
+    if (tick(dt, time) || frames < 3) redraw = true;
+    if (redraw && !covered) {
+      redraw = false;
       render();
       frames += 1;
       if (real < 0.5) watchSpeed(real);
@@ -176,6 +194,10 @@ export function createScene(container, store, { onHover, onPick, onReady, lockQu
     rig,
     seats,
     renderer,
+    /** Liegt der Saalplan davor, läuft alles weiter, wird aber erst danach wieder gezeichnet. */
+    setCovered(on) {
+      covered = on;
+    },
     /** Nur für Prüfungen: Zustand sofort herstellen und ein Bild zeichnen. */
     settle(seconds = 0) {
       for (let t = 0; t < seconds; t += 0.05) tick(0.05, (time += 0.05));

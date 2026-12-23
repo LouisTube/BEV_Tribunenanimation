@@ -220,9 +220,7 @@ h2:focus { outline: none; }
   .stop { padding-bottom: 0; }
   .stop::before { bottom: 0; }
   .stop:not([data-state='current']) { display: none; }
-  .panel[data-step='seats'][data-empty='true'] .note { font-size: .9375rem; color: #5a5a5a; }
-.wheelchair { width: 1.15em; height: 1.15em; fill: currentColor; vertical-align: -.2em; margin-left: 6px; }
-.free-count { display: none; }
+  .free-count { display: none; }
   .stop-body:not(:empty) { padding-top: 4px; }
   .panel[data-step='seats'] .seat-list { max-height: 134px; overflow-y: auto; }
   .panel[data-step='seats'] .stop-body > .link { display: none; }
@@ -238,12 +236,7 @@ h2:focus { outline: none; }
   .plan-head .btn { padding: 0 13px; white-space: nowrap; }
   .plan-scroll { place-items: start; margin-top: 84px; padding: 8px 12px 20px; }
   .plan-sheet { --cell: 34px; }
-  .plan .plan-aisle {
-  grid-row: 1; align-self: stretch; margin: 0 12% -4px; display: grid; place-items: center; font-size: .8125rem; font-weight: 600; color: var(--paper);
-  background: repeating-linear-gradient(#5d3471 0 3px, #3a3344 3px 11px);
-}
-.plan-aisle:not(:empty) { background: var(--purple-dark); margin: 0 6px; border-radius: 0 0 4px 4px; font-size: .75rem; }
-.plan-stage { width: 60%; }
+  .plan-stage { width: 60%; }
   .seatbar { left: 12px; right: 12px; translate: none; justify-content: space-between; white-space: normal; gap: 12px; }
   .toast { top: auto; bottom: calc(var(--sheet, 160px) + 14px); width: max-content; }
 }

@@ -9,7 +9,7 @@ const STEPS = [
 /**
  * Bedienfeld als Linienverlauf der Theaterlinie 49: drei Halte, der aktuelle ist aufgeklappt.
  */
-export function createPanel(root, store, { onLookFrom, onHighlight, onStep }) {
+export function createPanel(root, store, { onLookFrom, onHighlight }) {
   let step = 'seats';
   let reservation = null;
   const contact = { name: '', email: '' };
@@ -28,7 +28,6 @@ export function createPanel(root, store, { onLookFrom, onHighlight, onStep }) {
   function go(next, focus = true) {
     step = next;
     render();
-    onStep?.(step);
     if (focus) stops[step].querySelector('h2').focus({ preventScroll: true });
     root.scrollTop = 0;
   }

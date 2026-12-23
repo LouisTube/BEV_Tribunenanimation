@@ -5,6 +5,7 @@ export function el(tag, props = {}, ...children) {
     if (value === undefined || value === null || value === false) continue;
     if (key.startsWith('on')) node.addEventListener(key.slice(2), value);
     else if (key === 'class') node.className = value;
+    else if (key === 'style') node.style.cssText = value; // als Attribut würde die Inhaltsrichtlinie (CSP) es verwerfen
     else node.setAttribute(key, value === true ? '' : value);
   }
   node.append(...children.flat().filter((c) => c !== null && c !== undefined && c !== false));

@@ -177,7 +177,7 @@ export function createRoom(hall) {
   fine.add(mat.deck, box(2 * W, last.y, B - standBack, 0, last.y / 2, (B + standBack) / 2, 0.4));
 
   group.add(shell.build({ cast: false }), fine.build());
-  group.add(rowSigns(hall, { left, right }));
+  group.add(rowSigns(hall));
   group.add(createPlane());
 
   const lamps = createLamps();

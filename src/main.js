@@ -1,7 +1,4 @@
-import '@fontsource/fira-sans/400.css';
-import '@fontsource/fira-sans/500.css';
-import '@fontsource/fira-sans/600.css';
-import '@fontsource/fira-sans/700.css';
+import './fonts.css';
 import './style.css';
 import hallData from './data/hall.json';
 import bookings from './data/bookings.json';
@@ -45,6 +42,7 @@ function show(next) {
   app.dataset.view = next;
   for (const node of document.querySelectorAll('[data-show]')) node.hidden = !node.dataset.show.split(' ').includes(next);
   hideTooltip();
+  scene?.setCovered(next === 'plan');
   if (scene && next !== 'plan') scene.rig.setInset(inset());
 }
 
@@ -157,12 +155,12 @@ document.addEventListener('keydown', (e) => {
 
 async function start() {
   try {
-    // Nummern werden als Bild gezeichnet und brauchen die Schrift vorher
-    await Promise.race([
+    // Nummern werden als Bild gezeichnet und brauchen die Schrift vorher. Beides lädt gleichzeitig.
+    const fonts = Promise.race([
       Promise.all(['600 90px "Fira Sans"', '700 90px "Fira Sans"'].map((f) => document.fonts.load(f, '0123456789'))),
-      new Promise((r) => setTimeout(r, 2500)),
+      new Promise((r) => { setTimeout(r, 2500); }),
     ]);
-    const { createScene } = await import('./scene/index.js');
+    const [{ createScene }] = await Promise.all([import('./scene/index.js'), fonts]);
     scene = createScene($('#stage'), store, {
       onHover,
       onPick: pick,
