@@ -197,7 +197,8 @@ h2:focus { outline: none; }
 .plan-stage { margin: 18px auto 0; width: 76%; background: var(--purple-dark); color: #fff; text-align: center; font-weight: 600; padding: 9px; clip-path: polygon(0 0, 100% 0, 94% 100%, 6% 100%); }
 .no-3d .plan-head .btn, .no-3d .seat-list .link[aria-label^='Blick'] { display: none; }
 
-@media (max-width: 899px) {
+/* Hochformat und schmale Fenster: Bedienfeld unten. Gleiche Bedingung in main.js */
+@media (max-width: 599px), (max-width: 899px) and (orientation: portrait) {
   :root { --panel-w: 0px; }
   .brand { left: 12px; padding: 10px 12px 9px; }
   .brand img { width: 92px; }
@@ -217,7 +218,9 @@ h2:focus { outline: none; }
   .legend ul { gap: 4px 14px; }
   .legend p { font-size: .8125rem; max-width: 300px; }
   .plan { inset: 0; padding: 12px 0 0; padding-bottom: var(--sheet, 160px); }
+  .plan-head { gap: 10px; }
   .plan-head h2 { padding-left: 122px; font-size: 1.125rem; }
+  .plan-head .btn { padding: 0 13px; white-space: nowrap; }
   .plan-scroll { place-items: start; margin-top: 84px; padding: 8px 12px 20px; }
   .plan-sheet { --cell: 34px; }
   .plan .plan-stage { width: 60%; }
@@ -225,8 +228,21 @@ h2:focus { outline: none; }
   .toast { top: auto; bottom: calc(var(--sheet, 160px) + 14px); width: max-content; }
 }
 
-@media (max-height: 520px) and (min-width: 900px) {
+/* Handy im Querformat: Bedienfeld bleibt rechts, alles andere rückt zusammen */
+@media (min-width: 600px) and (max-width: 899px) and (orientation: landscape) {
+  :root { --panel-w: 320px; }
+  .panel { padding: 20px 18px 18px; }
+  .stop { padding-left: 38px; }
+  .seat-list li { gap: 8px; }
+  .brand { padding: 10px 12px 9px; }
+  .brand img { width: 92px; }
+  .viewbar { left: calc(var(--edge) + 124px); top: 12px; gap: 6px; }
+  .viewbar .btn { padding: 0 13px; }
+  .zoom { display: none; }
+}
+@media (max-height: 520px) and (min-width: 600px) {
   .legend p { display: none; }
+  .plan { padding: 8px 0 46px; }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -235,7 +251,7 @@ h2:focus { outline: none; }
 
 @media print {
   html, body { overflow: visible; background: #fff; }
-  #stage, .brand, .viewbar, .legend, .toast, .show, .stop:not([data-state='current']), .panel .btn, .panel .link, .panel .hint, .stop::before, .stop::after, .stop h2 { display: none !important; }
+  #stage, .plan, .brand, .viewbar, .legend, .toast, .show, .stop:not([data-state='current']), .panel .btn, .panel .link, .panel .hint, .stop::before, .stop::after, .stop h2 { display: none !important; }
   #app, .panel { position: static; width: 90mm; height: auto; padding: 0; background: none; }
   .stop { padding: 0; }
   .ticket { border: 1px solid #000; print-color-adjust: exact; }

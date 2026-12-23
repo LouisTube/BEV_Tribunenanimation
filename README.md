@@ -12,7 +12,7 @@ npm install
 npm run dev
 ```
 
-Danach <http://localhost:5173> öffnen. `npm test` prüft Sitzplan und Buchungslogik, `npm run build` erzeugt `dist/`.
+Danach <http://localhost:5173> öffnen. `npm test` prüft Sitzplan, Buchungslogik und Kamerafahrten, `npm run build` erzeugt `dist/`.
 
 ## Sitzreihen ändern
 

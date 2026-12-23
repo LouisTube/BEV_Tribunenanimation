@@ -82,4 +82,26 @@ describe('Reservierung', () => {
     expect(store.status('1-2')).toBe('free');
     expect(store.status('1-6')).toBe('booked');
   });
+  it('merkt sich Reservierungen auch ohne Speicher', async () => {
+    const full = { ...memory(), setItem: () => { throw new Error('QuotaExceededError'); } };
+    for (const broken of [null, full]) {
+      const s = createStore({ hall, storage: broken });
+      s.toggle('1-2');
+      await s.reserve({ name: 'A', email: 'a@b.de' });
+      s.toggle('1-3');
+      await s.reserve({ name: 'A', email: 'a@b.de' });
+      expect(s.status('1-2')).toBe('booked');
+      s.resetReservations();
+      expect(s.status('1-2')).toBe('free');
+    }
+  });
+  it('meldet beim Abgleich, welche eigenen Plätze verloren gingen', async () => {
+    const other = createStore({ hall, storage });
+    ['1-2', '1-3'].forEach(store.toggle);
+    other.toggle('1-2');
+    await other.reserve({ name: 'B', email: 'b@b.de' });
+    expect(store.sync()).toEqual(['1-2']);
+    expect(store.selected().map((s) => s.id)).toEqual(['1-3']);
+    expect(store.sync()).toEqual([]);
+  });
 });

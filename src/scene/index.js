@@ -91,6 +91,7 @@ export function createScene(container, store, { onHover, onPick, onReady, lockQu
   canvas.addEventListener('pointerdown', (e) => {
     press = e.isPrimary && e.button === 0 ? { x: e.clientX, y: e.clientY, dragged: false } : null;
   });
+  canvas.addEventListener('pointercancel', () => { press = null; });
   canvas.addEventListener('pointerup', (e) => {
     const tap = press && !press.dragged;
     press = null;
@@ -109,7 +110,6 @@ export function createScene(container, store, { onHover, onPick, onReady, lockQu
       intro = true;
       onReady?.();
       seats.refresh({ wave: !reducedMotion, instant: reducedMotion });
-      seats.states.forEach((s) => { if (s.delay) s.delay += 1.1; });
       if (reducedMotion) led = 1;
     }
     let dirty = rig.update(dt);

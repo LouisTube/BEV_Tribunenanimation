@@ -2,8 +2,12 @@ import * as THREE from 'three';
 
 const { clamp, lerp, degToRad } = THREE.MathUtils;
 const TAU = Math.PI * 2;
-const ease = (t) => (t < 0.5 ? 4 * t ** 3 : 1 - (-2 * t + 2) ** 3 / 2);
+const ease = (t) => t ** 3 * (10 - 15 * t + 6 * t * t);
+/** Geht zwischen `from` und `to` fließend von a nach b über, außerhalb bleibt der Wert stehen. */
+const ramp = (v, from, to, a, b) => lerp(a, b, THREE.MathUtils.smoothstep(v, from, to));
 const damp = (a, b, k, dt) => a + (b - a) * (1 - Math.exp(-k * dt));
+/** Höchste Kameraposition unter Bindern und den vier Scheinwerfern über der Bühne. */
+const underSpots = (z) => ramp(Math.abs(z + 4.6), 0.4, 2, 6.6, 7.2);
 
 /** Blickrichtung als Gier- und Nickwinkel; yaw 0 schaut zur Bühne, π zur Tribüne. */
 function lookAngles(pos, target) {
@@ -15,14 +19,14 @@ const V = (x, y, z) => new THREE.Vector3(x, y, z);
 
 /** Rundflug: beginnt hinten oben mit Blick über den ganzen Saal. Sekunden gelten bis zum nächsten Punkt. */
 const TOUR = [
-  { pos: V(1.5, 6.45, 12.2), look: V(-0.35, 2.3, -6), seconds: 12 },
+  { pos: V(2.2, 6.45, 12.2), look: V(-0.1, 2.3, -6), seconds: 12 },
   { pos: V(2.4, 5.7, 8.2), look: V(-0.2, 2.6, -9), seconds: 11 },
   { pos: V(-0.4, 4.1, 2.6), look: V(0, 2.9, -12), seconds: 11 },
   { pos: V(-2.6, 3.1, -2.8), look: V(1.8, 2.3, -11), seconds: 12 },
   { pos: V(-5.0, 3.5, -4.6), look: V(3.5, 2.5, 1.6), seconds: 10 },
   { pos: V(-0.8, 3.4, -5.6), look: V(-0.6, 3.3, 7), seconds: 12 },
   { pos: V(5.2, 5.2, -1.6), look: V(-1.6, 2.6, 6.6), seconds: 12 },
-  { pos: V(8.0, 6.1, 5.4), look: V(-3, 1.7, 3), seconds: 12 },
+  { pos: V(8.0, 6.1, 5.4), look: V(-3, 1.7, 3), seconds: 15 },
 ];
 
 function buildTour() {
@@ -41,9 +45,15 @@ function buildTour() {
   const at = (i) => {
     const lap = Math.floor(i / n);
     const k = keys[((i % n) + n) % n];
-    return { pos: k.pos, yaw: k.yaw + lap * turn, pitch: k.pitch };
+    return { seconds: k.seconds, pos: k.pos, yaw: k.yaw + lap * turn, pitch: k.pitch };
   };
-  const spline = (a, b, c, d, t) => 0.5 * (2 * b + (c - a) * t + (2 * a - 5 * b + 4 * c - d) * t * t + (3 * b - a - 3 * c + d) * t ** 3);
+  // Hermite-Kurve: das Tempo an einem Punkt berücksichtigt, wie lang die Abschnitte davor und danach dauern
+  const slope = (a, b, c, before, after) => (((b - a) / before) * after + ((c - b) / after) * before) / (before + after);
+  const spline = (a, b, c, d, t, [ta, tb, tc]) => {
+    const m0 = slope(a, b, c, ta, tb) * tb;
+    const m1 = slope(b, c, d, tb, tc) * tb;
+    return b + t * (m0 + t * (3 * (c - b) - 2 * m0 - m1 + t * (2 * (b - c) + m0 + m1)));
+  };
   return {
     total,
     sample(time) {
@@ -55,10 +65,11 @@ function buildTour() {
       }
       t /= keys[i].seconds;
       const [a, b, c, d] = [at(i - 1), at(i), at(i + 1), at(i + 2)];
+      const times = [a.seconds, b.seconds, c.seconds];
       return {
-        pos: V(...['x', 'y', 'z'].map((k) => spline(a.pos[k], b.pos[k], c.pos[k], d.pos[k], t))),
-        yaw: spline(a.yaw, b.yaw, c.yaw, d.yaw, t),
-        pitch: spline(a.pitch, b.pitch, c.pitch, d.pitch, t),
+        pos: V(...['x', 'y', 'z'].map((k) => spline(a.pos[k], b.pos[k], c.pos[k], d.pos[k], t, times))),
+        yaw: spline(a.yaw, b.yaw, c.yaw, d.yaw, t, times),
+        pitch: spline(a.pitch, b.pitch, c.pitch, d.pitch, t, times),
         fov: 54,
       };
     },
@@ -76,9 +87,10 @@ export class CameraRig {
     this.tourTime = 0;
     this.mode = 'tour';
     this.move = null;
-    this.inset = { right: 0, bottom: 0 };
+    this.inset = { top: 0, right: 0, bottom: 0 };
     this.shift = { x: 0, y: 0 };
-    this.pose = this.tour.sample(0);
+    this.pose = this.#tourPose();
+    this.velocity = { pos: V(0, 0, 0), yaw: 0, pitch: 0 };
     this.selectFov = 46;
     this.home = { target: V(0, 2.15, 5.6), az: 0, el: degToRad(26), dist: 12 };
     this.fitted = this.fitDistance();
@@ -100,10 +112,10 @@ export class CameraRig {
   fitDistance() {
     const { clientWidth: w, clientHeight: h } = this.element;
     const halfW = Math.max(150, w - this.inset.right) / 2 - 10;
-    const halfH = Math.max(150, h - this.inset.bottom) / 2 - 20;
+    const halfH = Math.max(150, h - this.inset.top - this.inset.bottom) / 2 - 20;
     const inverse = new THREE.Matrix4();
     const eye = new THREE.Object3D();
-    for (let fov = 40; fov <= 82; fov += 2) {
+    for (let fov = 40; fov <= 100; fov += 2) {
       const px = h / (2 * Math.tan(degToRad(fov / 2)));
       for (let dist = 9; dist <= 17; dist += 0.25) {
         const pose = this.#orbitPose({ ...this.home, dist });
@@ -121,7 +133,7 @@ export class CameraRig {
         }
       }
     }
-    this.selectFov = 82;
+    this.selectFov = 100;
     return 17;
   }
 
@@ -143,17 +155,34 @@ export class CameraRig {
     this.moved = true;
   }
 
+  /** Rundflug zum aktuellen Zeitpunkt. Im Hochformat weiter, damit der Saal seitlich nicht abgeschnitten wird. */
+  #tourPose() {
+    const { clientWidth: w, clientHeight: h } = this.element;
+    const pose = this.tour.sample(this.tourTime);
+    pose.fov += w < h ? Math.min(28, (h / w - 1) * 26) : 0;
+    return pose;
+  }
+
+  /** Mitte der freien Fläche neben Bedienfeld und Legende. */
+  #center() {
+    const { clientWidth: w, clientHeight: h } = this.element;
+    return { x: (w - this.inset.right) / 2, y: (h + this.inset.top - this.inset.bottom) / 2 };
+  }
+
   #orbitPose(o) {
     const c = Math.cos(o.el);
     const pos = V(o.target.x + Math.sin(o.az) * c * o.dist, o.target.y + Math.sin(o.el) * o.dist, o.target.z - Math.cos(o.az) * c * o.dist);
-    pos.x = clamp(pos.x, -9.2, 9.2);
-    pos.y = clamp(pos.y, 0.9, 7.35);
-    pos.z = clamp(pos.z, -12.4, 13);
+    // Freier Luftraum: vor den Podesten, zwischen den Wandelementen, über den Lehnen, unter Bindern, Lampen und Scheinwerfern
+    pos.z = clamp(pos.z, -9.1, 13);
+    const side = ramp(pos.z, -3.9, -2.9, 6.1, 9.2);
+    const floor = pos.z < -2 ? ramp(pos.z, -3.6, -2, 2.4, 1.5) : 1.5 + Math.max(0, 0.32 + 0.305 * (pos.z - 1.4));
+    pos.x = clamp(pos.x, -side, side);
+    pos.y = clamp(pos.y, floor, Math.min(underSpots(pos.z), ramp(pos.z, 0.2, 1.8, 7.2, 5.7)));
     return { pos, ...lookAngles(pos, o.target), fov: this.selectFov };
   }
 
   #go(mode, to, seconds) {
-    const from = { ...this.pose, pos: this.pose.pos.clone() };
+    const from = { ...this.pose, pos: this.pose.pos.clone(), velocity: this.velocity };
     const target = to();
     from.yaw = target.yaw + THREE.MathUtils.euclideanModulo(from.yaw - target.yaw + Math.PI, TAU) - Math.PI;
     this.mode = mode;
@@ -170,7 +199,7 @@ export class CameraRig {
 
   toTour() {
     this.tourTime = 0;
-    return this.#go('tour', () => this.tour.sample(0), 5);
+    return this.#go('tour', () => this.#tourPose(), 5.5);
   }
 
   toSelect({ keep = false } = {}) {
@@ -179,7 +208,7 @@ export class CameraRig {
       this.fitted = this.goal.dist;
     }
     this.orbit = { ...this.goal, target: this.goal.target.clone() };
-    return this.#go('select', () => this.#orbitPose(this.goal), 3.6);
+    return this.#go('select', () => this.#orbitPose(this.goal), 4);
   }
 
   toSeat(seat) {
@@ -187,7 +216,7 @@ export class CameraRig {
     const base = { pos, ...lookAngles(pos, V(0, 2.7, -11)), fov: this.element.clientWidth < 700 ? 74 : 60 };
     this.seatPose = base;
     this.look = { yaw: 0, pitch: 0, goalYaw: 0, goalPitch: 0 };
-    return this.#go('seat', () => base, 2.8);
+    return this.#go('seat', () => base, 3.2);
   }
 
   get busy() {
@@ -234,7 +263,7 @@ export class CameraRig {
     });
     const up = (e) => {
       pointers.delete(e.pointerId);
-      pinch = null;
+      pinch = pointers.size === 2 ? mid() : null;
     };
     el.addEventListener('pointerup', up);
     el.addEventListener('pointercancel', up);
@@ -252,19 +281,17 @@ export class CameraRig {
   }
 
   zoomBy(factor) {
-    const { clientWidth: w, clientHeight: h } = this.element;
-    this.#zoom(factor, (w - this.inset.right) / 2, (h - this.inset.bottom) / 2);
+    const { x, y } = this.#center();
+    this.#zoom(factor, x, y);
   }
 
   /** Zum Zeiger hin zoomen: die Mitte wandert um den entsprechenden Anteil mit. */
   #zoom(factor, x, y) {
     const before = this.goal.dist;
-    this.goal.dist = clamp(before * factor, 2.6, Math.max(12, this.goal.dist, this.fitDistance()));
+    this.goal.dist = clamp(before * factor, 2.6, Math.max(12, this.goal.dist, this.fitted));
     const k = 1 - this.goal.dist / before;
-    const { clientWidth: w, clientHeight: h } = this.element;
-    const cx = (w - this.inset.right) / 2;
-    const cy = (h - this.inset.bottom) / 2;
-    if (k > 0) this.#pan((cx - x) * k, (cy - y) * k, before);
+    const c = this.#center();
+    if (k > 0) this.#pan((c.x - x) * k, (c.y - y) * k, before);
     else this.goal.target.lerp(this.home.target, Math.min(1, -k * 1.4));
   }
 
@@ -284,6 +311,7 @@ export class CameraRig {
   update(dt, { tourSpeed = 1 } = {}) {
     let next;
     const o = this.orbit;
+    if (this.mode === 'tour' && !this.reducedMotion) this.tourTime += dt * tourSpeed;
     if (this.mode === 'select' && !this.move) {
       const g = this.goal;
       const rest = Math.abs(o.az - g.az) + Math.abs(o.el - g.el) + Math.abs(o.dist - g.dist) + o.target.distanceTo(g.target);
@@ -301,10 +329,18 @@ export class CameraRig {
       m.t = Math.min(1, m.t + dt / m.seconds);
       const k = ease(m.t);
       const to = m.to();
-      const pos = m.from.pos.clone().lerp(to.pos, k);
-      pos.y += Math.sin(k * Math.PI) * 0.5 * Math.min(1, m.from.pos.distanceTo(to.pos) / 10); // leichter Bogen
-      pos.y = Math.min(pos.y, 7.1);
-      next = { pos, yaw: lerp(m.from.yaw, to.yaw, k), pitch: lerp(m.from.pitch, to.pitch, k), fov: lerp(m.from.fov, to.fov, k) };
+      const v = m.from.velocity;
+      const glide = m.t * m.seconds * (1 - m.t) ** 5; // bisherige Bewegung sanft ausklingen lassen
+      const pos = m.from.pos.clone().lerp(to.pos, k).addScaledVector(v.pos, glide);
+      // Leichter Bogen, soweit unter Bindern und Scheinwerfern Platz ist
+      const room = clamp(6.6 - Math.max(m.from.pos.y, to.pos.y), 0, 0.5);
+      pos.y += Math.sin(k * Math.PI) * room * Math.min(1, m.from.pos.distanceTo(to.pos) / 10);
+      next = {
+        pos,
+        yaw: lerp(m.from.yaw, to.yaw, k) + v.yaw * glide,
+        pitch: lerp(m.from.pitch, to.pitch, k) + v.pitch * glide,
+        fov: lerp(m.from.fov, to.fov, k),
+      };
       if (m.t >= 1) {
         this.move = null;
         this.orbit = { ...this.goal, target: this.goal.target.clone() };
@@ -312,8 +348,7 @@ export class CameraRig {
       }
       this.moved = true;
     } else if (this.mode === 'tour') {
-      if (!this.reducedMotion) this.tourTime += dt * tourSpeed;
-      next = this.tour.sample(this.tourTime);
+      next = this.#tourPose();
       this.moved = true;
     } else if (this.mode === 'seat') {
       const l = this.look;
@@ -322,20 +357,26 @@ export class CameraRig {
       l.pitch = damp(l.pitch, l.goalPitch, 8, dt);
       next = { ...this.seatPose, yaw: this.seatPose.yaw + l.yaw, pitch: this.seatPose.pitch + l.pitch };
     }
+    if (dt > 0) {
+      const turn = next.yaw - this.pose.yaw;
+      this.velocity = {
+        pos: next.pos.clone().sub(this.pose.pos).divideScalar(dt).clampLength(0, 10),
+        yaw: Math.abs(turn) < 1 ? turn / dt : 0, // volle Umdrehung am Schleifenende zählt nicht
+        pitch: (next.pitch - this.pose.pitch) / dt,
+      };
+    }
     this.pose = next;
 
     // Bildmitte in die Fläche neben dem Bedienfeld rücken
     const sx = damp(this.shift.x, this.inset.right / 2, 5, dt);
-    const sy = damp(this.shift.y, this.inset.bottom / 2, 5, dt);
+    const sy = damp(this.shift.y, (this.inset.bottom - this.inset.top) / 2, 5, dt);
     if (Math.abs(sx - this.shift.x) + Math.abs(sy - this.shift.y) > 0.02) this.moved = true;
     this.shift = { x: sx, y: sy };
 
     const { clientWidth: w, clientHeight: h } = this.element;
-    // Hochformat: Blickwinkel weiten, damit der Saal seitlich nicht abgeschnitten wird
-    const portrait = this.mode === 'tour' && w < h ? Math.min(28, (h / w - 1) * 26) : 0;
     this.camera.position.copy(next.pos);
     this.camera.rotation.set(next.pitch, next.yaw, 0, 'YXZ');
-    this.camera.fov = next.fov + portrait;
+    this.camera.fov = next.fov;
     this.camera.setViewOffset(w, h, sx, sy, w, h);
     this.camera.updateMatrixWorld();
     const moved = this.moved;

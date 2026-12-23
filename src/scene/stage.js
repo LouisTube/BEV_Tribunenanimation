@@ -25,6 +25,7 @@ export function createStage(textureUrl, { onReady } = {}) {
     drape: std({ map: curtainTexture([1, 1], [32, 32, 38]) }),
     panel: std({ map: concreteTexture([1, 1], 96, 12), color: '#8f9bb0' }),
     bark: std({ color: '#17120f', roughness: 0.95 }),
+    twig: std({ color: '#6b5648', roughness: 0.8 }),
     steel: std({ color: '#3a2f2b', metalness: 0.4, roughness: 0.5 }),
     post: std({ map: woodTexture([1, 1], [100, 80, 70]) }),
     edge: std({ color: '#8f9299', metalness: 0.7, roughness: 0.4 }),
@@ -64,8 +65,8 @@ export function createStage(textureUrl, { onReady } = {}) {
     for (const x of [5.5, 6.25, 7.0, 7.8]) b.add(mat.steel, rod([s * x, Y + h, -9.6], [s * x, Y + h + 0.9, -9.6], 0.018));
 
     // Astwerk auf dem Podest und als Relief davor
-    for (let i = 0; i < 5; i += 1) {
-      b.add(mat.bark, branch(random, [s * (5.3 + i * 0.58), Y + h + 0.05, -11.2 + random() * 0.8], [s * (random() - 0.6) * 1.2, 0.95, 0.3], 1.5 + random() * 0.5, 0.05, 3, 0.8));
+    for (let i = 0; i < 9; i += 1) {
+      b.add(mat.twig, branch(random, [s * (4.75 + i * 0.36), Y + h + 0.05, -11.2 + random() * 0.8], [s * (random() - 0.6) * 1.2, 0.95, 0.3], 1.5 + random() * 0.5, 0.05, 3, 0.8));
     }
     for (let i = 0; i < 2; i += 1) {
       b.add(mat.bark, branch(random, [s * (7.75 - i * 0.2), Y + 0.35 + i * 0.35, -9.5], [-s, 0.25 - i * 0.2, 0], 1.5, 0.045, 3, 0.75, 1));

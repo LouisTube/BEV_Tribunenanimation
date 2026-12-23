@@ -57,7 +57,7 @@ export function createLights() {
 
   // Saallicht: warm und gedimmt, damit die freien Sitze die Fläche dominieren
   const house = add(spot('#ffe2c0', 170, [1.5, 9.4, -1.5], [0, 1.4, 6.5], 0.86, { shadow: 2048 }));
-  add(new THREE.PointLight('#ffdcb6', 19, 13, 1.7)).position.set(-5.6, 6, 8.5);
+  add(new THREE.PointLight('#ffdcb6', 19, 13, 1.7)).position.set(-5.6, 5.6, 6);
   add(new THREE.PointLight('#ffdcb6', 19, 13, 1.7)).position.set(5.8, 6, 8.5);
   add(new THREE.PointLight('#ffb878', 9, 9, 1.8)).position.set(-1, 6.2, 11.4);
 

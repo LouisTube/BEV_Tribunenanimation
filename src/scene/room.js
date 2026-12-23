@@ -57,8 +57,9 @@ export function createRoom(hall) {
   const slope = Math.atan2(R - E, W);
   const slopeLen = Math.hypot(W, R - E);
   for (const s of [-1, 1]) {
-    const pane = new THREE.PlaneGeometry(slopeLen, B - F, 1, 1).rotateX(Math.PI / 2);
-    pane.rotateZ(-s * slope).translate((s * W) / 2, (E + R) / 2, (B + F) / 2);
+    // Endet an der Bühne, sonst ragen die Schrägen unter der Decke des Bühnenhauses hervor
+    const pane = new THREE.PlaneGeometry(slopeLen, B - S, 1, 1).rotateX(Math.PI / 2);
+    pane.rotateZ(-s * slope).translate((s * W) / 2, (E + R) / 2, (B + S) / 2);
     shell.add(mat.roof, pane);
   }
 
@@ -229,7 +230,7 @@ function createPlane() {
   }
   const g = b.build();
   g.rotation.set(0.16, Math.PI - 0.42, 0.1, 'YXZ');
-  g.position.set(-3.4, 6.75, 10.4);
+  g.position.set(-4.2, 6.75, 10.4);
   g.scale.setScalar(0.82);
   g.children.forEach((m) => { m.matrixAutoUpdate = true; });
   return g;
@@ -245,9 +246,18 @@ function createLamps() {
   const profile = [[0.05, 0.36], [0.09, 0.34], [0.1, 0.2], [0.16, 0.12], [0.27, 0]].map((p) => new THREE.Vector2(...p));
   const spots = [];
   for (const x of [-4.6, 0.4, 5.2]) for (const z of [2.4, 7, 11.2]) spots.push([x, z === 7 ? 6.5 : 6.3, z]);
+  spots.splice(2, 1); // dort hängt das Flugzeug
   for (const [x, y, z] of spots) {
     b.add(steel, new THREE.LatheGeometry(profile, 18).translate(x, y, z), rod([x, y + 0.34, z], [x, 9, z], 0.012, 4));
     b.add(bulb, new THREE.SphereGeometry(0.1, 12, 8).translate(x, y + 0.08, z));
+  }
+  // Vier Scheinwerfer über der Bühne, die warm in den Saal leuchten
+  for (const x of [-5, -2.9, 2.9, 5]) {
+    const can = [new THREE.CylinderGeometry(0.17, 0.13, 0.4, 16, 1, true), new THREE.CircleGeometry(0.15, 20).rotateX(-Math.PI / 2).translate(0, 0.17, 0)];
+    can.forEach((g) => g.rotateX(1.95).translate(x, 7.25, -4.6));
+    b.add(steel, can[0], rod([x, 7.3, -4.6], [x, 8.4, -4.6], 0.02));
+    b.add(bulb, can[1]);
+    spots.push([x, 7.15, -4.4]);
   }
   const glow = new THREE.InstancedMesh(
     new THREE.PlaneGeometry(1, 1),

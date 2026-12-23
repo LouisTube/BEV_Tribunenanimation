@@ -33,14 +33,22 @@ export function createPanel(root, store, { onLookFrom, onHighlight, onStep }) {
     root.scrollTop = 0;
   }
 
-  function seatItem(seat, editable) {
+  /** Nach dem Entfernen steht der Fokus auf dem nächsten Platz, sonst auf der Überschrift. */
+  function remove(seat, index) {
+    onHighlight(null);
+    store.toggle(seat.id);
+    const left = bodies.seats.querySelectorAll('.remove');
+    (left[Math.min(index, left.length - 1)] ?? stops[step].querySelector('h2')).focus({ preventScroll: true });
+  }
+
+  function seatItem(seat, index, editable) {
     const name = seatName(seat);
     return el(
       'li',
       { onmouseenter: () => onHighlight(seat.id), onmouseleave: () => onHighlight(null) },
       el('span', { class: 'seat-name' }, 'Reihe ', el('b', {}, seat.row), ' Platz ', el('b', {}, String(seat.number))),
       editable && el('button', { class: 'link', 'aria-label': `Blick zur Bühne von ${name}`, onclick: () => onLookFrom(seat) }, 'Blick'),
-      editable && el('button', { class: 'link', 'aria-label': `${name} entfernen`, onclick: () => { onHighlight(null); store.toggle(seat.id); } }, 'Entfernen'),
+      editable && el('button', { class: 'link remove', 'aria-label': `${name} entfernen`, onclick: () => remove(seat, index) }, 'Entfernen'),
     );
   }
 
@@ -60,9 +68,9 @@ export function createPanel(root, store, { onLookFrom, onHighlight, onStep }) {
       );
     }
     return body.replaceChildren(
-      el('ul', { class: 'seat-list' }, selected.map((s) => seatItem(s, true))),
+      el('ul', { class: 'seat-list' }, selected.map((s, i) => seatItem(s, i, true))),
       el('button', { class: 'btn primary wide', onclick: () => go('details') }, `Weiter mit ${selected.length === 1 ? '1 Platz' : `${selected.length} Plätzen`}`),
-      el('button', { class: 'link', onclick: () => store.clear() }, 'Auswahl leeren'),
+      el('button', { class: 'link', onclick: () => { store.clear(); go('seats'); } }, 'Auswahl leeren'),
     );
   }
 
@@ -83,12 +91,23 @@ export function createPanel(root, store, { onLookFrom, onHighlight, onStep }) {
     return { node: el('div', { class: 'field' }, el('label', { for: id }, label), input, error), input, check };
   }
 
+  let submit = null;
   function renderDetails(selected) {
-    if (step !== 'details') return bodies.details.replaceChildren();
+    if (step !== 'details') {
+      submit = null;
+      return bodies.details.replaceChildren();
+    }
+    const label = `${seatCount(selected.length)} reservieren`;
+    // Offenes Formular behalten, sonst geht beim Tippen der Fokus verloren
+    if (submit) {
+      submit.disabled = false;
+      submit.textContent = label;
+      return undefined;
+    }
     const name = field('name', 'Name', 'text', 'name', 'Gib den Namen an, auf den reserviert wird.');
     const email = field('email', 'E-Mail', 'email', 'email', 'Gib eine vollständige E-Mail-Adresse an, zum Beispiel name@beispiel.de.');
     const failure = el('p', { class: 'error', role: 'alert', hidden: true });
-    const submit = el('button', { class: 'btn primary wide', type: 'submit' }, `${seatCount(selected.length)} reservieren`);
+    submit = el('button', { class: 'btn primary wide', type: 'submit' }, label);
     const form = el('form', { novalidate: true }, name.node, email.node, failure, submit);
     form.addEventListener('submit', async (e) => {
       e.preventDefault();
@@ -109,7 +128,7 @@ export function createPanel(root, store, { onLookFrom, onHighlight, onStep }) {
         box.hidden = false;
       }
     });
-    bodies.details.replaceChildren(form);
+    return bodies.details.replaceChildren(form);
   }
 
   function renderTicket() {
@@ -120,13 +139,19 @@ export function createPanel(root, store, { onLookFrom, onHighlight, onStep }) {
         'article',
         { class: 'ticket' },
         el('div', { class: 'ticket-head' }, el('span', { class: 'line-no' }, '49'), el('p', {}, el('b', {}, 'Greta – Faust ohne Faust'), 'Endhalt Bühne')),
-        el('ul', { class: 'seat-list' }, seats.map((s) => seatItem(s, false))),
+        el('ul', { class: 'seat-list' }, seats.map((s, i) => seatItem(s, i, false))),
         el('dl', {}, el('dt', {}, 'Name'), el('dd', {}, reservation.name), el('dt', {}, 'Nummer'), el('dd', { class: 'code' }, reservation.code)),
       ),
       el('p', { class: 'hint' }, 'Das ist ein Test. Es wurde nichts verschickt und kein echter Platz reserviert.'),
       el('button', { class: 'btn primary wide', onclick: () => window.print() }, 'Ticket drucken'),
-      el('button', { class: 'link', onclick: () => { reservation = null; contact.name = ''; contact.email = ''; go('seats'); } }, 'Weitere Plätze wählen'),
+      el('button', { class: 'link', onclick: () => reset(true) }, 'Weitere Plätze wählen'),
     );
+  }
+
+  function reset(focus = false) {
+    if (reservation) contact.name = contact.email = '';
+    reservation = null;
+    go('seats', focus);
   }
 
   let pending = false;
@@ -149,5 +174,5 @@ export function createPanel(root, store, { onLookFrom, onHighlight, onStep }) {
 
   store.subscribe(render);
   render();
-  return { get step() { return step; }, go, reset() { reservation = null; go('seats', false); } };
+  return { get step() { return step; }, go, reset, focus: () => stops[step].querySelector('h2').focus({ preventScroll: true }) };
 }

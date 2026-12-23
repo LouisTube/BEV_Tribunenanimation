@@ -23,9 +23,10 @@ export function createStore({ hall, booked = new Set(), storage = null }) {
     }
   };
 
+  const unsaved = []; // Reservierungen, die der Speicher nicht annimmt, gelten bis zum Neuladen
   let own = new Set();
   const refresh = () => {
-    own = new Set(readReservations().flatMap((r) => r.seats));
+    own = new Set([...readReservations(), ...unsaved].flatMap((r) => r.seats));
     for (const id of own) selected.delete(id);
   };
   refresh();
@@ -77,21 +78,29 @@ export function createStore({ hall, booked = new Set(), storage = null }) {
         throw new Error(`Inzwischen vergeben: ${names.join('; ')}. Wähle dafür einen anderen Platz.`);
       }
       const reservation = { code: makeCode(), seats: this.selected().map((s) => s.id) };
-      storage?.setItem(KEY, JSON.stringify([...readReservations(), reservation]));
+      try {
+        if (!storage) throw new Error('Kein Speicher');
+        storage.setItem(KEY, JSON.stringify([...readReservations(), reservation]));
+      } catch {
+        unsaved.push(reservation);
+      }
       reservation.seats.forEach((id) => own.add(id));
       selected.clear();
       emit();
       return { ...reservation, name };
     },
 
-    /** Änderungen aus anderen Tabs übernehmen. */
+    /** Änderungen aus anderen Tabs übernehmen. Liefert die Plätze, die dadurch aus der Auswahl fallen. */
     sync() {
+      const before = [...selected];
       refresh();
       emit();
+      return before.filter((id) => !selected.has(id));
     },
 
     resetReservations() {
       storage?.removeItem(KEY);
+      unsaved.length = 0;
       own = new Set();
       emit();
     },

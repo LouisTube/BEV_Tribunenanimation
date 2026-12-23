@@ -22,21 +22,22 @@ try {
 }
 const hall = createHall(hallData);
 const store = createStore({ hall, booked: demoBookings(hall), storage });
-window.addEventListener('storage', () => store.sync());
 $('#provisional').hidden = hall.source === 'official';
 
 let scene = null;
 let view = 'loading';
 let seatOrigin = null;
+let returnTo = null;
 
-const wide = matchMedia('(min-width: 900px)');
+// Gleiche Bedingung wie in style.css: Bedienfeld unten statt rechts
+const sheet = matchMedia('(max-width: 599px), (max-width: 899px) and (orientation: portrait)');
 const panelEl = $('#panel');
 
 function inset() {
   const open = view === 'select' || view === 'plan';
-  if (!open) return { right: 0, bottom: 0 };
+  if (!open) return { top: 0, right: 0, bottom: 0 };
   const r = panelEl.getBoundingClientRect();
-  return wide.matches ? { right: r.width, bottom: 0 } : { right: 0, bottom: r.height };
+  return sheet.matches ? { top: $('.legend').getBoundingClientRect().bottom, right: 0, bottom: r.height } : { top: 0, right: r.width, bottom: 0 };
 }
 
 function show(next) {
@@ -66,17 +67,20 @@ let toastTimer;
 function say(message) {
   toast.textContent = message;
   toast.hidden = false;
+  $('#live').textContent = message;
   clearTimeout(toastTimer);
   toastTimer = setTimeout(() => { toast.hidden = true; }, 3800);
 }
 
 function pick(id) {
-  if (panel.step === 'details') panel.go('seats', false);
-  if (panel.step === 'ticket') panel.reset();
   const seat = hall.byId.get(id);
   const result = store.toggle(id);
-  if (result.ok) $('#live').textContent = `${seatName(seat)} ${result.selected ? 'ausgewählt' : 'entfernt'}`;
-  else if (result.reason === 'booked') say(`${seatName(seat)} ist schon vergeben.`);
+  if (result.ok) {
+    // Erst jetzt umschalten: ein Tipp auf einen vergebenen Platz soll weder Ticket noch Formular schließen
+    if (panel.step === 'ticket') panel.reset();
+    else if (panel.step === 'details') panel.go('seats', false);
+    $('#live').textContent = `${seatName(seat)} ${result.selected ? 'ausgewählt' : 'entfernt'}`;
+  } else if (result.reason === 'booked') say(`${seatName(seat)} ist schon vergeben.`);
   else if (result.reason === 'limit') say(`Mehr als ${hall.maxSeats} Plätze pro Reservierung gehen nicht.`);
 }
 
@@ -85,6 +89,7 @@ const panel = createPanel(panelEl, store, {
   onLookFrom(seat) {
     if (!scene) return;
     seatOrigin = view;
+    returnTo = document.activeElement;
     $('#seat-caption').textContent = `Dein Blick von ${seatName(seat)}`;
     show('seat');
     scene.rig.toSeat(seat);
@@ -98,12 +103,18 @@ new ResizeObserver(() => {
   if (scene && view === 'select') scene.rig.setInset(inset());
 }).observe(panelEl);
 
+window.addEventListener('storage', () => {
+  const lost = store.sync();
+  if (lost.length) say(`Inzwischen vergeben: ${lost.map((id) => seatName(hall.byId.get(id))).join('; ')}.`);
+});
+
 function enterSelect(keep = false) {
   if (!scene) return show('plan');
   const from = view;
   show('select');
-  if (from === 'plan') return;
-  scene.rig.toSelect({ keep });
+  if (from === 'plan') return $('[data-action=plan]').focus();
+  panel.focus();
+  return scene.rig.toSelect({ keep });
 }
 
 const actions = {
@@ -115,10 +126,13 @@ const actions = {
   tour() {
     show('tour');
     scene.rig.toTour();
+    $('[data-action=select]').focus();
   },
   back() {
     show(seatOrigin === 'plan' ? 'plan' : 'select');
     scene.rig.toSelect({ keep: true });
+    if (returnTo?.isConnected) returnTo.focus({ preventScroll: true });
+    else panel.focus();
   },
   'zoom-in': () => scene.rig.zoomBy(0.72),
   'zoom-out': () => scene.rig.zoomBy(1.4),

@@ -276,7 +276,7 @@ export class Seats {
   refresh({ wave = false, instant = false } = {}) {
     for (const s of this.hall.seats) {
       const state = this.states.get(s.id);
-      if (wave) state.delay = 0.13 * s.rowIndex + Math.abs(s.x) * 0.05;
+      if (wave) state.delay = 1.1 + 0.13 * s.rowIndex + Math.abs(s.x) * 0.05;
       if (instant) {
         const t = this.target(s.id);
         state.color.copy(t.color);
