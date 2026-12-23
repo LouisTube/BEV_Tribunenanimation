@@ -1,0 +1,19 @@
+{
+  "source": "photo",
+  "sourceNote": "Vorläufig: aus dem Foto der Tribüne abgelesen, noch nicht mit ticket.buehnenersatzverkehr.de/app/seating abgeglichen.",
+  "maxSeatsPerBooking": 10,
+  "rows": [
+    { "label": "1", "type": "chair", "seats": "19-5" },
+    { "label": "2", "type": "cinema", "seats": "23-5" },
+    { "label": "3", "type": "cinema", "seats": "23-5" },
+    { "label": "4", "type": "cinema", "seats": "23-5" },
+    { "label": "5", "type": "cinema", "seats": "23-5" },
+    { "label": "6", "type": "cinema", "seats": "23-5" },
+    { "label": "7", "type": "cinema", "seats": "23-5" },
+    { "label": "8", "type": "cinema", "seats": "23-5" },
+    { "label": "9", "type": "cinema", "seats": "23-5" },
+    { "label": "10", "type": "cinema", "seats": "23-5" },
+    { "label": "11", "type": "cinema", "seats": "17-5" },
+    { "label": "12", "type": "cinema", "seats": "12-5" }
+  ]
+}

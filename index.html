@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="de">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>Plätze wählen: Greta – Faust ohne Faust | Bühnenersatzverkehr</title>
+    <meta name="description" content="Such dir deinen Platz im Saal aus und reserviere ihn für „Greta – Faust ohne Faust“." />
+    <meta name="theme-color" content="#050507" />
+    <link rel="icon" href="/favicon.png" type="image/png" />
+    <link rel="preload" href="/greta-led.webp" as="image" crossorigin />
+  </head>
+  <body>
+    <div id="app" data-view="loading">
+      <div id="stage" role="img" aria-label="3D-Ansicht des Theatersaals. Der Saalplan ist mit der Tastatur bedienbar."></div>
+      <div id="curtain" aria-hidden="true"></div>
+
+      <header class="brand">
+        <img src="/bev-logo.webp" width="800" height="302" alt="BEV, Bühnenersatzverkehr Theaterlinie 49 e.V." />
+      </header>
+
+      <main>
+        <section class="welcome" data-show="tour">
+          <h1>Such dir deinen Platz im Saal</h1>
+          <p>Greta – Faust ohne Faust. Das Musical, 2027.</p>
+          <button class="btn primary large" data-action="select">Plätze wählen</button>
+        </section>
+
+        <section id="plan" class="plan" data-show="plan" aria-labelledby="plan-title" hidden></section>
+
+        <div class="viewbar" data-show="select">
+          <div class="zoom" role="group" aria-label="Ansicht">
+            <button class="btn dark square" data-action="zoom-in" aria-label="Näher heran">+</button>
+            <button class="btn dark square" data-action="zoom-out" aria-label="Weiter weg">−</button>
+            <button class="btn dark" data-action="reset-view">Ganze Tribüne</button>
+          </div>
+          <button class="btn dark" data-action="plan">Saalplan</button>
+          <button class="btn dark" data-action="tour">Rundflug</button>
+        </div>
+
+        <div class="seatbar" data-show="seat">
+          <p id="seat-caption"></p>
+          <button class="btn primary" data-action="back">Zurück zur Tribüne</button>
+        </div>
+      </main>
+
+      <aside id="panel" class="panel" data-show="select plan" aria-label="Reservierung" hidden></aside>
+
+      <footer class="legend" data-show="select plan">
+        <ul>
+          <li><i class="swatch free"></i>frei</li>
+          <li><i class="swatch booked"></i>vergeben</li>
+          <li><i class="swatch selected"></i>deine Auswahl</li>
+        </ul>
+        <p>Testversion mit Beispielbelegung<span id="provisional" hidden> und vorläufigem Sitzplan</span>. <button class="link" data-action="reset-demo">Testreservierungen löschen</button></p>
+      </footer>
+
+      <div id="tooltip" class="tooltip" hidden></div>
+      <div id="toast" class="toast" role="status" hidden></div>
+      <div id="live" class="sr-only" aria-live="polite"></div>
+    </div>
+    <script type="module" src="/src/main.js"></script>
+  </body>
+</html>

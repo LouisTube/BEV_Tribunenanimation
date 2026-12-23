@@ -1,0 +1,20 @@
+{
+  "name": "bev-sitzplatzreservierung",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite --host localhost --port 5173",
+    "build": "vite build",
+    "preview": "vite preview --host localhost --port 4173",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@fontsource/fira-sans": "^5.3.1",
+    "three": "^0.188.0"
+  },
+  "devDependencies": {
+    "vite": "^8.4.5",
+    "vitest": "^5.1.2"
+  }
+}
