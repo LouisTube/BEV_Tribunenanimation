@@ -1,0 +1,19 @@
+{
+  "source": "official",
+  "sourceNote": "Sitzplanvorlage aus ticket.buehnenersatzverkehr.de/app/seating, Stand 23.12.2026. Alle Plätze Kategorie 1 (Stammbestuhlung).",
+  "maxSeatsPerBooking": 10,
+  "rows": [
+    {"label": "A", "type": "chair", "offset": 6, "seats": "1-19"},
+    {"label": "B", "type": "cinema", "seats": "1-4, _2, 5-23"},
+    {"label": "C", "type": "cinema", "seats": "1-4, _2, 5-23"},
+    {"label": "D", "type": "cinema", "seats": "1-4, _2, 5-23"},
+    {"label": "E", "type": "cinema", "seats": "1-4, _2, 5-23"},
+    {"label": "F", "type": "cinema", "seats": "1-4, _2, 5-23"},
+    {"label": "G", "type": "cinema", "seats": "1-4, _2, 5-23"},
+    {"label": "H", "type": "cinema", "seats": "1-4, _2, 5-23"},
+    {"label": "I", "type": "cinema", "seats": "1-4, _2, 5-23"},
+    {"label": "J", "type": "cinema", "seats": "1-4, _2, 5-23"},
+    {"label": "K", "type": "cinema", "seats": "1-4, _2, 5-21"},
+    {"label": "L", "type": "cinema", "seats": "1-4, _2, 5-21"}
+  ]
+}
