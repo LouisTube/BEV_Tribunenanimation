@@ -6,7 +6,7 @@ const WORD = { free: 'frei', booked: 'vergeben', blocked: 'gesperrt', selected: 
  * Sitzplan in der Aufsicht, gleiche Ausrichtung wie der Blick von der Bühne.
  * Pfeiltasten wandern durch die Plätze, Eingabe oder Leertaste wählt. Auch die Abendkasse nutzt ihn.
  */
-export function seatGrid(hall, { status, onPick, describe = () => '', words = WORD }) {
+export function seatGrid(hall, { status, onPick, describe = () => '', words = WORD, locked = ['booked', 'blocked'] }) {
   const buttons = new Map();
   const firstTier = hall.rows.find((r) => r.type !== 'chair');
   const grid = el('div', { class: 'plan-grid', role: 'group', 'aria-label': 'Sitzplätze' });
@@ -71,7 +71,7 @@ export function seatGrid(hall, { status, onPick, describe = () => '', words = WO
       const kind = seat.wheelchair ? ', Rollstuhlplatz auf Anfrage' : seat.hearing ? ', Hörplatz auf Anfrage' : '';
       b.setAttribute('aria-label', `${seatName(id)}${kind}, ${words[now]}${more}`);
       b.setAttribute('aria-pressed', String(now === 'selected'));
-      b.setAttribute('aria-disabled', String(now === 'booked' || now === 'blocked'));
+      b.setAttribute('aria-disabled', String(locked.includes(now)));
     }
   };
   refresh();

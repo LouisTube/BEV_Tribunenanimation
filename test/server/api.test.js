@@ -198,7 +198,7 @@ describe('Rechte', () => {
     expect(same.slice(-2)).toEqual([429, 429]);
     for (let i = 0; i < 10; i += 1) await s.call('POST', '/api/session', wrong);
     expect((await s.call('POST', '/api/session', { ...wrong, password: 'ein langes Passwort' })).status).toBe(429);
-  });
+  }, 20_000); // jeder Versuch rechnet absichtlich lange
   it('sendet Schutz-Header', async () => {
     const { headers } = await s.call('GET', '/api/program');
     expect(headers['content-security-policy']).toMatch(/default-src 'none'.*frame-ancestors 'none'/);

@@ -61,7 +61,7 @@ function onHover(id, x, y) {
   const seat = store.hall.byId.get(id);
   tooltip.dataset.status = status;
   const kind = seat.wheelchair ? ', Rollstuhlplatz' : seat.hearing ? ', Hörplatz' : '';
-  tooltip.textContent = `${seatName(id)}${kind}${{ free: '', booked: ', vergeben', blocked: ', gesperrt', selected: ', ausgewählt' }[status]}`;
+  tooltip.textContent = `${seatName(id)}${kind}${status === 'free' && seat.blocked ? ', sonst gesperrt' : ''}${{ free: '', booked: ', vergeben', blocked: ', gesperrt', selected: ', ausgewählt' }[status]}`;
   tooltip.hidden = false;
   const w = tooltip.offsetWidth;
   tooltip.style.transform = `translate(${Math.round(Math.min(Math.max(8, x - w / 2), innerWidth - w - 8))}px, ${Math.round(Math.max(8, y - 52))}px)`;
