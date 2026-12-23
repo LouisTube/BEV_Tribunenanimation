@@ -77,7 +77,7 @@ export function createScene(container, store, { onHover, onPick, onReady, lockQu
     if (!id && !byPointer) return;
     byPointer = Boolean(id);
     seats.hover(id);
-    canvas.style.cursor = id && store.status(id) !== 'booked' ? 'pointer' : '';
+    canvas.style.cursor = id && ['free', 'selected'].includes(store.status(id)) ? 'pointer' : '';
     onHover(id, x, y);
   };
   canvas.addEventListener('pointermove', (e) => {

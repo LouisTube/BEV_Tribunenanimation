@@ -4,7 +4,8 @@ import '@fontsource/fira-sans/600.css';
 import '@fontsource/fira-sans/700.css';
 import './style.css';
 import hallData from './data/hall.json';
-import { createHall, demoBookings } from './seating.js';
+import bookings from './data/bookings.json';
+import { bookedFrom, createHall } from './seating.js';
 import { createStore } from './store.js';
 import { createPanel } from './ui/panel.js';
 import { createPlan } from './ui/plan.js';
@@ -21,8 +22,7 @@ try {
   // Speicher gesperrt: Reservierungen gelten dann nur bis zum Neuladen
 }
 const hall = createHall(hallData);
-const store = createStore({ hall, booked: demoBookings(hall), storage });
-$('#provisional').hidden = hall.source === 'official';
+const store = createStore({ hall, booked: bookedFrom(hall, bookings), storage });
 
 let scene = null;
 let view = 'loading';
@@ -56,7 +56,8 @@ function onHover(id, x, y) {
   if (!id || x === undefined) return hideTooltip();
   const status = store.status(id);
   tooltip.dataset.status = status;
-  tooltip.textContent = `${seatName(hall.byId.get(id))}${{ free: '', booked: ', vergeben', selected: ', ausgewählt' }[status]}`;
+  const seat = hall.byId.get(id);
+  tooltip.textContent = `${seatName(seat)}${seat.wheelchair ? ', Rollstuhlplatz' : ''}${{ free: '', booked: ', vergeben', blocked: ', gesperrt', selected: ', ausgewählt' }[status]}`;
   tooltip.hidden = false;
   const w = tooltip.offsetWidth;
   tooltip.style.transform = `translate(${Math.round(Math.min(Math.max(8, x - w / 2), innerWidth - w - 8))}px, ${Math.round(Math.max(8, y - 52))}px)`;
@@ -81,6 +82,7 @@ function pick(id) {
     else if (panel.step === 'details') panel.go('seats', false);
     $('#live').textContent = `${seatName(seat)} ${result.selected ? 'ausgewählt' : 'entfernt'}`;
   } else if (result.reason === 'booked') say(`${seatName(seat)} ist schon vergeben.`);
+  else if (result.reason === 'blocked') say(`${seatName(seat)} ist gesperrt und nicht buchbar.`);
   else if (result.reason === 'limit') say(`Mehr als ${hall.maxSeats} Plätze pro Reservierung gehen nicht.`);
 }
 

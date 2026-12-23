@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import hallData from '../src/data/hall.json';
 import layout from './ticketseite-layout.json';
-import { createHall, demoBookings, parseSeats } from '../src/seating.js';
+import bookings from '../src/data/bookings.json';
+import { bookedFrom, createHall, parseSeats } from '../src/seating.js';
 
 describe('parseSeats', () => {
   it('liest absteigende und aufsteigende Bereiche', () => {
@@ -68,13 +69,24 @@ describe('createHall', () => {
   });
 });
 
-describe('demoBookings', () => {
-  const hall = createHall(hallData);
-  it('ist reproduzierbar und trifft ungefähr den Anteil', () => {
-    const a = demoBookings(hall, 0.4, 49);
-    expect([...a]).toEqual([...demoBookings(hall, 0.4, 49)]);
-    expect(a.size / hall.seats.length).toBeGreaterThan(0.33);
-    expect(a.size / hall.seats.length).toBeLessThan(0.47);
-    for (const id of a) expect(hall.byId.has(id)).toBe(true);
+describe('Sitzplan vom 23.12.2026', () => {
+  const real = createHall(hallData);
+  const booked = bookedFrom(real, bookings);
+  const ids = (test) => real.seats.filter(test).map((s) => s.id);
+  it('sperrt den Block mit den Plätzen 1 bis 4 in den Reihen B bis L', () => {
+    const blocked = ids((s) => s.blocked);
+    expect(blocked).toHaveLength(44);
+    expect(blocked).toEqual(ids((s) => s.row !== 'A' && s.number <= 4));
+  });
+  it('kennt sechs Rollstuhlplätze in Reihe A', () => {
+    expect(ids((s) => s.wheelchair)).toEqual(['A-1', 'A-2', 'A-3', 'A-4', 'A-5', 'A-6']);
+  });
+  it('übernimmt die 14 vergebenen Plätze', () => {
+    expect([...booked]).toEqual(['B-5', 'B-6', 'B-7', 'B-8', 'B-9', 'B-10', 'B-11', 'C-11', 'C-12', 'C-13', 'C-14', 'C-15', 'D-13', 'D-14']);
+  });
+  it('meldet Plätze, die es nicht gibt', () => {
+    expect(() => bookedFrom(real, { K: '22' })).toThrow(/K-22/);
+    expect(() => bookedFrom(real, { Z: '1' })).toThrow(/Z-1/);
+    expect(() => createHall({ rows: [{ label: 'A', seats: '1-3', blocked: '4' }] })).toThrow(/A.*4/);
   });
 });

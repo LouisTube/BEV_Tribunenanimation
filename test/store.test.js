@@ -44,6 +44,22 @@ describe('Auswahl', () => {
   });
 });
 
+describe('Gesperrte Plätze und Rollstuhlplätze', () => {
+  const special = createHall({ rows: [{ label: 'A', seats: '1-4', blocked: '4', wheelchair: '1' }] });
+  it('lässt gesperrte Plätze nicht buchen und zählt sie nicht als frei', () => {
+    const s = createStore({ hall: special });
+    expect(s.status('A-4')).toBe('blocked');
+    expect(s.toggle('A-4')).toEqual({ ok: false, reason: 'blocked' });
+    expect(s.freeCount()).toBe(3);
+  });
+  it('führt Rollstuhlplätze als Anfrage', async () => {
+    const s = createStore({ hall: special });
+    s.toggle('A-1');
+    s.toggle('A-2');
+    expect((await s.reserve({ name: 'A', email: 'a@b.de' })).requested).toEqual(['A-1']);
+  });
+});
+
 describe('Reservierung', () => {
   it('bucht die Auswahl, leert sie und überlebt ein Neuladen', async () => {
     store.toggle('1-2');

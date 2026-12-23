@@ -1,5 +1,3 @@
-import { seeded } from './random.js';
-
 /** Maße des Saals in Metern. Publikum blickt nach -z, die Bühne liegt bei negativem z. */
 export const LAYOUT = {
   seatPitch: 0.58,
@@ -41,6 +39,7 @@ export const parseSeats = (spec) => parseRow(spec).map((s) => s.number);
 /**
  * Baut aus der Saaldatei Reihen und Plätze mit Position.
  * Gleiche Spalten stehen übereinander; `offset` verschiebt eine Reihe um Sitzbreiten.
+ * `blocked` sind Plätze außerhalb des Verkaufs, `wheelchair` gibt es nur auf Anfrage.
  * Hohe Nummern liegen bei positivem x, also vom Publikum aus rechts.
  */
 export function createHall(data) {
@@ -49,7 +48,13 @@ export function createHall(data) {
     const label = String(row.label);
     if (seen.has(label)) throw new Error(`Reihe ${label} ist doppelt angelegt`);
     seen.add(label);
-    return { label, type: row.type ?? 'cinema', offset: row.offset ?? 0, places: parseRow(row.seats) };
+    const places = parseRow(row.seats);
+    const marked = (spec) => {
+      const numbers = new Set(spec ? parseSeats(spec) : []);
+      for (const n of numbers) if (!places.some((p) => p.number === n)) throw new Error(`Reihe ${label} hat keinen Platz ${n}`);
+      return numbers;
+    };
+    return { label, type: row.type ?? 'cinema', offset: row.offset ?? 0, places, blocked: marked(row.blocked), wheelchair: marked(row.wheelchair) };
   });
 
   const columns = parsed.flatMap((r) => r.places.map((p) => p.number + p.shift + r.offset));
@@ -69,6 +74,8 @@ export function createHall(data) {
         rowIndex: index,
         number,
         type: row.type,
+        blocked: row.blocked.has(number),
+        wheelchair: row.wheelchair.has(number),
         column,
         x: (column - center) * LAYOUT.seatPitch,
         y,
@@ -91,19 +98,10 @@ export function createHall(data) {
   };
 }
 
-/** Erzeugt eine glaubwürdige Beispielbelegung: Gruppen von 1 bis 5, bevorzugt in der Mitte. */
-export function demoBookings(hall, share = 0.36, seed = 49) {
-  const random = seeded(seed);
-  const booked = new Set();
-  const target = Math.round(hall.seats.length * share);
-  for (let guard = 0; booked.size < target && guard < 5000; guard += 1) {
-    const row = hall.rows[Math.floor(random() * hall.rows.length)];
-    const size = 1 + Math.floor(random() * random() * 6);
-    const middle = (random() + random()) / 2;
-    const start = Math.round(middle * (row.seats.length - size));
-    for (const seat of row.seats.slice(Math.max(0, start), start + size)) {
-      if (booked.size < target) booked.add(seat.id);
-    }
-  }
-  return booked;
+/** Vergebene Plätze je Reihe, `{ "B": "5-11" }`, als Menge von Kennungen. */
+export function bookedFrom(hall, bookings) {
+  const ids = Object.entries(bookings).flatMap(([row, spec]) => parseSeats(spec).map((n) => `${row}-${n}`));
+  const unknown = ids.filter((id) => !hall.byId.has(id));
+  if (unknown.length) throw new Error(`Belegung nennt Plätze, die es nicht gibt: ${unknown.join(', ')}`);
+  return new Set(ids);
 }

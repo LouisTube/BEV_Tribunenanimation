@@ -2,7 +2,8 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { LAYOUT } from '../seating.js';
 import { rod, softBox } from './geometry.js';
-import { labelAtlas, seatBackTexture } from './textures.js';
+import { iconTexture, labelAtlas, seatBackTexture } from './textures.js';
+import { WHEELCHAIR } from '../ui/dom.js';
 
 const UP = THREE.MathUtils.degToRad(74);
 const DOWN = THREE.MathUtils.degToRad(4);
@@ -13,11 +14,15 @@ const color = (hex) => new THREE.Color(hex);
 const LOOK = {
   free: { color: color('#1f6cbd'), glow: 0.62, tilt: UP, label: color('#e9f4b8'), labelGlow: 0.95 },
   booked: { color: color('#1a2230'), glow: 0, tilt: UP, label: color('#2c3440'), labelGlow: 0.35 },
+  blocked: { color: color('#17171d'), glow: 0, tilt: UP, label: color('#2c3440'), labelGlow: 0 },
+  wheelchair: { color: color('#9b3f9c'), glow: 0.72, tilt: UP, label: color('#ffe9ff'), labelGlow: 0.95 },
   selected: { color: color('#a9d65f'), glow: 0.78, tilt: DOWN, label: color('#24401a'), labelGlow: 0.5 },
 };
 const HOVER = {
   free: { color: color('#3f9bef'), glow: 0.95, tilt: THREE.MathUtils.degToRad(48) },
   booked: { color: color('#232a36'), glow: 0.05 },
+  blocked: { color: color('#1d1d25'), glow: 0.02 },
+  wheelchair: { color: color('#c465c5'), glow: 0.95 },
   selected: { color: color('#b4de6c'), glow: 0.82 },
 };
 
@@ -181,6 +186,7 @@ export class Seats {
 
     this.#addArms(hall, armMaterial);
     this.#addLabels(hall);
+    this.#addWheelchairIcons(hall);
     this.#addPickBoxes(hall);
 
     this.states = new Map(
@@ -251,6 +257,19 @@ export class Seats {
     this.group.add(mesh);
   }
 
+  #addWheelchairIcons(hall) {
+    const seats = hall.seats.filter((s) => s.wheelchair);
+    if (!seats.length) return;
+    const geo = new THREE.PlaneGeometry(0.17, 0.17).rotateY(Math.PI).rotateX(RECLINE * 0.7);
+    const mat = new THREE.MeshBasicMaterial({
+      map: iconTexture(WHEELCHAIR), transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2,
+    });
+    const icons = new THREE.InstancedMesh(geo, mat, seats.length);
+    seats.forEach((s, i) => icons.setMatrixAt(i, M.makeTranslation(s.x, s.y + 0.67, s.z + 0.104)));
+    icons.renderOrder = 2;
+    this.group.add(icons);
+  }
+
   #addPickBoxes(hall) {
     const geo = new THREE.BoxGeometry(LAYOUT.seatPitch, 0.95, 0.5).translate(0, 0.72, 0.03);
     this.pick = new THREE.InstancedMesh(geo, new THREE.MeshBasicMaterial(), hall.seats.length);
@@ -268,7 +287,8 @@ export class Seats {
   }
 
   target(id) {
-    const status = this.statusOf(id);
+    let status = this.statusOf(id);
+    if (status === 'free' && this.hall.byId.get(id).wheelchair) status = 'wheelchair';
     return this.hovered === id ? { ...LOOK[status], ...HOVER[status] } : LOOK[status];
   }
 

@@ -25,6 +25,7 @@ export function createRoom(hall) {
     steel: std({ color: '#26282d', roughness: 0.55, metalness: 0.5 }),
     roof: std({ color: '#b5b2a8', side: THREE.DoubleSide }),
     deck: std({ map: concreteTexture([1, 1], 62, 6), roughness: 0.7 }),
+    path: std({ color: '#b9b2c2', roughness: 0.85 }),
     alu: std({ color: '#9b9ea6', metalness: 0.7, roughness: 0.42 }),
     black: std({ color: '#0d0d10' }),
     curtain: std({ map: curtainTexture([1, 1], [92, 92, 100]) }),
@@ -129,7 +130,7 @@ export function createRoom(hall) {
   }
   shell.add(mat.edge, box(right - left, 0.02, 0.012, (left + right) / 2, 0.05, first.z - 0.53));
 
-  // Gänge zwischen den Blöcken: Zwischenstufe und Stufenlicht je Reihe
+  // Aufgang zwischen den Blöcken: heller Läufer über alle Stufen, Licht an jeder Kante
   for (const r of cinemaRows) {
     r.seats.slice(1).forEach((seat, i) => {
       const before = r.seats[i];
@@ -138,8 +139,12 @@ export function createRoom(hall) {
       const w = seat.x - LAYOUT.seatPitch / 2 - 0.05 - from;
       const z0 = r.z - 0.52;
       const rise = r === cinemaRows[0] ? r.y : LAYOUT.rowRise;
-      fine.add(mat.alu, box(w, rise / 2, 0.36, from + w / 2, r.y - rise * 0.75, z0 - 0.18));
-      shell.add(mat.edge, box(w - 0.06, 0.018, 0.012, from + w / 2, r.y - 0.02, z0 - 0.03));
+      const cx = from + w / 2;
+      const tread = r === last ? standBack - z0 : LAYOUT.rowPitch - 0.36;
+      fine.add(mat.path, box(w, rise / 2, 0.36, cx, r.y - rise * 0.75, z0 - 0.18));
+      fine.add(mat.path, box(w, 0.02, tread, cx, r.y + 0.011, z0 + tread / 2));
+      shell.add(mat.edge, box(w, 0.035, 0.014, cx, r.y - 0.012, z0 - 0.034));
+      shell.add(mat.edge, box(w, 0.035, 0.014, cx, r.y - rise / 2 - 0.022, z0 - 0.368));
     });
   }
 

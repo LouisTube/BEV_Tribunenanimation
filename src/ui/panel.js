@@ -1,4 +1,4 @@
-import { el, seatCount, seatName } from './dom.js';
+import { el, seatCount, seatName, wheelchairIcon } from './dom.js';
 
 const STEPS = [
   ['seats', 'Plätze'],
@@ -46,7 +46,7 @@ export function createPanel(root, store, { onLookFrom, onHighlight, onStep }) {
     return el(
       'li',
       { onmouseenter: () => onHighlight(seat.id), onmouseleave: () => onHighlight(null) },
-      el('span', { class: 'seat-name' }, 'Reihe ', el('b', {}, seat.row), ' Platz ', el('b', {}, String(seat.number))),
+      el('span', { class: 'seat-name' }, 'Reihe ', el('b', {}, seat.row), ' Platz ', el('b', {}, String(seat.number)), seat.wheelchair && [wheelchairIcon(), el('span', { class: 'sr-only' }, 'Rollstuhlplatz')]),
       editable && el('button', { class: 'link', 'aria-label': `Blick zur Bühne von ${name}`, onclick: () => onLookFrom(seat) }, 'Blick'),
       editable && el('button', { class: 'link remove', 'aria-label': `${name} entfernen`, onclick: () => remove(seat, index) }, 'Entfernen'),
     );
@@ -63,15 +63,17 @@ export function createPanel(root, store, { onLookFrom, onHighlight, onStep }) {
     }
     if (!selected.length) {
       return body.replaceChildren(
-        el('p', { class: 'hint' }, 'Tippe auf einen leuchtenden Sitz. Dunkle Sitze sind vergeben.'),
-        el('p', { class: 'free-count' }, `${store.freeCount()} von ${store.hall.seats.length} Plätzen sind frei.`),
+        el('p', { class: 'hint' }, 'Tippe auf einen leuchtenden Sitz. Dunkle Sitze sind vergeben oder gesperrt.'),
+        el('p', { class: 'free-count' }, `${store.freeCount()} Plätze sind frei.`),
+        el('p', { class: 'note' }, 'Lass bitte keinen einzelnen Platz frei. Ab Reihe B beginnt die Tribüne mit Stufen, ein barrierefreier Zugang ist dort nicht gewährleistet.'),
       );
     }
-    return body.replaceChildren(
+    return body.replaceChildren(...[
       el('ul', { class: 'seat-list' }, selected.map((s, i) => seatItem(s, i, true))),
+      selected.some((s) => s.wheelchair) && el('p', { class: 'note' }, 'Rollstuhlplätze vergeben wir auf Anfrage. Du bekommst dazu eine Rückmeldung.'),
       el('button', { class: 'btn primary wide', onclick: () => go('details') }, `Weiter mit ${selected.length === 1 ? '1 Platz' : `${selected.length} Plätzen`}`),
       el('button', { class: 'link', onclick: () => { store.clear(); go('seats'); } }, 'Auswahl leeren'),
-    );
+    ].filter(Boolean));
   }
 
   function field(id, label, type, autocomplete, message) {
@@ -141,6 +143,7 @@ export function createPanel(root, store, { onLookFrom, onHighlight, onStep }) {
         el('div', { class: 'ticket-head' }, el('span', { class: 'line-no' }, '49'), el('p', {}, el('b', {}, 'Greta – Faust ohne Faust'), 'Endhalt Bühne')),
         el('ul', { class: 'seat-list' }, seats.map((s, i) => seatItem(s, i, false))),
         el('dl', {}, el('dt', {}, 'Name'), el('dd', {}, reservation.name), el('dt', {}, 'Nummer'), el('dd', { class: 'code' }, reservation.code)),
+        reservation.requested.length > 0 && el('p', { class: 'note' }, `Angefragt, noch nicht bestätigt: ${reservation.requested.map((id) => seatName(store.hall.byId.get(id))).join('; ')}`),
       ),
       el('p', { class: 'hint' }, 'Das ist ein Test. Es wurde nichts verschickt und kein echter Platz reserviert.'),
       el('button', { class: 'btn primary wide', onclick: () => window.print() }, 'Ticket drucken'),

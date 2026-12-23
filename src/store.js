@@ -33,7 +33,8 @@ export function createStore({ hall, booked = new Set(), storage = null }) {
 
   const emit = () => listeners.forEach((fn) => fn());
   const isBooked = (id) => booked.has(id) || own.has(id);
-  const status = (id) => (isBooked(id) ? 'booked' : selected.has(id) ? 'selected' : 'free');
+  const isBlocked = (id) => Boolean(hall.byId.get(id)?.blocked);
+  const status = (id) => (isBlocked(id) ? 'blocked' : isBooked(id) ? 'booked' : selected.has(id) ? 'selected' : 'free');
 
   return {
     hall,
@@ -50,6 +51,7 @@ export function createStore({ hall, booked = new Set(), storage = null }) {
 
     toggle(id) {
       if (!hall.byId.has(id)) return { ok: false, reason: 'unknown' };
+      if (isBlocked(id)) return { ok: false, reason: 'blocked' };
       if (isBooked(id)) return { ok: false, reason: 'booked' };
       if (selected.delete(id)) {
         emit();
@@ -87,7 +89,7 @@ export function createStore({ hall, booked = new Set(), storage = null }) {
       reservation.seats.forEach((id) => own.add(id));
       selected.clear();
       emit();
-      return { ...reservation, name };
+      return { ...reservation, name, requested: reservation.seats.filter((id) => hall.byId.get(id).wheelchair) };
     },
 
     /** Änderungen aus anderen Tabs übernehmen. Liefert die Plätze, die dadurch aus der Auswahl fallen. */

@@ -1,6 +1,6 @@
-import { el, seatName } from './dom.js';
+import { el, seatName, wheelchairIcon } from './dom.js';
 
-const WORD = { free: 'frei', booked: 'vergeben', selected: 'ausgewählt' };
+const WORD = { free: 'frei', booked: 'vergeben', blocked: 'gesperrt', selected: 'ausgewählt' };
 
 /**
  * Saalplan in der Aufsicht, gleiche Ausrichtung wie der 3D-Blick von der Bühne.
@@ -9,6 +9,7 @@ const WORD = { free: 'frei', booked: 'vergeben', selected: 'ausgewählt' };
 export function createPlan(root, store, { onPick, onClose }) {
   const { hall } = store;
   const buttons = new Map();
+  const firstTier = hall.rows.find((r) => r.type !== 'chair');
   const width = hall.maxColumn - hall.minColumn + 1;
   const grid = el('div', { class: 'plan-grid', role: 'group', 'aria-label': 'Sitzplätze' });
 
@@ -17,11 +18,18 @@ export function createPlan(root, store, { onPick, onClose }) {
     line.append(el('span', { class: 'plan-label', 'aria-hidden': 'true' }, row.label));
     const seats = [...row.seats].reverse();
     for (const seat of seats) {
-      const b = el('button', { class: 'plan-seat', tabindex: '-1', style: `grid-column:${Math.round(hall.maxColumn - seat.column) + 2}`, onclick: () => onPick(seat.id) }, String(seat.number));
+      const b = el('button', { class: 'plan-seat', tabindex: '-1', style: `grid-column:${Math.round(hall.maxColumn - seat.column) + 2}`, onclick: () => onPick(seat.id) }, String(seat.number), seat.wheelchair && wheelchairIcon());
+      b.classList.toggle('special', seat.wheelchair);
       b.dataset.id = seat.id;
       buttons.set(seat.id, b);
       line.append(b);
     }
+    // Aufgang zwischen den Blöcken
+    row.seats.slice(1).forEach((seat, i) => {
+      const left = row.seats[i];
+      if (row.type === 'chair' || seat.column - left.column < 2) return;
+      line.append(el('span', { class: 'plan-aisle', 'aria-hidden': 'true', style: `grid-column:${hall.maxColumn - seat.column + 3} / ${hall.maxColumn - left.column + 2}` }, row === firstTier ? 'Aufgang' : ''));
+    });
     line.append(el('span', { class: 'plan-label end', 'aria-hidden': 'true' }, row.label));
     grid.append(line);
   }
@@ -64,9 +72,10 @@ export function createPlan(root, store, { onPick, onClose }) {
     for (const [id, b] of buttons) {
       const status = store.status(id);
       b.dataset.status = status;
-      b.setAttribute('aria-label', `${seatName(hall.byId.get(id))}, ${WORD[status]}`);
+      const seat = hall.byId.get(id);
+      b.setAttribute('aria-label', `${seatName(seat)}${seat.wheelchair ? ', Rollstuhlplatz auf Anfrage' : ''}, ${WORD[status]}`);
       b.setAttribute('aria-pressed', String(status === 'selected'));
-      b.setAttribute('aria-disabled', String(status === 'booked'));
+      b.setAttribute('aria-disabled', String(status === 'booked' || status === 'blocked'));
     }
   };
   store.subscribe(render);
