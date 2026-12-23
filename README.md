@@ -57,7 +57,7 @@ Ein Test vergleicht jeden Platz mit `test/ticketseite-layout.json`.
 ## Sicherheit
 
 - Plätze, Preise, Fristen und Rechte prüft nur der Server. Ein eindeutiger Index in der Datenbank verhindert doppelt verkaufte Plätze
-- Passwörter mit scrypt, Sitzungen als HttpOnly-Cookie (in der Datenbank nur der Hash), 12 Stunden gültig, Anmeldeversuche begrenzt
+- Passwörter mit scrypt, Sitzungen als HttpOnly-Cookie (in der Datenbank nur der Hash), 12 Stunden gültig, Anmeldeversuche begrenzt. Geräte, auf denen die Anmeldung schon einmal gelang, bleiben dabei zugelassen
 - Jede Eingabe hat ein festes Schema, unbekannte Felder werden abgelehnt. Eingegebener Text wird nie als HTML ausgegeben
 - Schreibende Anfragen nimmt der Server nur von der eigenen Seite an (CSRF), Inhaltsrichtlinie (CSP) ohne eingebettete Skripte
 - Live-Updates enthalten nur Platznummern, keine Namen

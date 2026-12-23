@@ -1,7 +1,8 @@
 import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { hashPassword } from '../../server/secrets.js';
 import { HOUR, START, setup } from './helpers.js';
 
 let s;
@@ -114,6 +115,38 @@ describe('Buchung durch Kunden', () => {
   });
 });
 
+describe('Mails an ungeprüfte Adressen', () => {
+  it('machen aus einem Vornamen keinen Link', async () => {
+    await book(['D-9'], { customer: { name: 'Gewinn auf www.boese-seite.com', surname: 'Muster', email: 'opfer@example.org' } });
+    await book(['D-10'], { customer: { name: 'J.R. Dr. Mia', surname: 'Muster', email: 'mia@example.org' } });
+    expect(s.mail[0].text).not.toMatch(/boese-seite\.com|www\.boese/);
+    expect(s.mail[1].text).toContain('Hallo J.R. Dr. Mia,');
+  });
+  it('gibt es höchstens für fünf offene Bestellungen', async () => {
+    for (let i = 0; i < 5; i += 1) expect((await s.call('POST', '/api/orders', await s.order([`E-${i + 5}`]))).status).toBe(201);
+    const more = await s.order(['F-9'], { customer: { name: 'Mia', surname: 'Muster', email: 'MIA@example.org' } });
+    expect((await s.call('POST', '/api/orders', more)).status).toBe(409);
+    s.db.run('UPDATE orders SET status = 2');
+    expect((await s.call('POST', '/api/orders', await s.order(['F-9']))).status).toBe(201);
+  });
+});
+
+it('bucht nicht zu einem anderen Preis als angezeigt', async () => {
+  expect((await s.call('POST', '/api/orders', await s.order(['D-9', 'D-10'], { total: 2000 }))).body.error).toMatch(/30,00/);
+  expect(await seatsTaken()).toEqual([]);
+  expect((await s.call('POST', '/api/orders', await s.order(['D-9', 'D-10'], { total: 3000 }))).status).toBe(201);
+});
+
+it('räumt weiter auf, wenn die Datenbank einmal gesperrt ist', async () => {
+  vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
+  const app = (await setup()).app;
+  const expire = vi.spyOn(app.booking, 'expire').mockImplementationOnce(() => { throw new Error('database is locked'); });
+  expect(() => vi.advanceTimersByTime(60_000)).not.toThrow();
+  expect(expire).toHaveBeenCalledTimes(2);
+  await app.close();
+  vi.useRealTimers();
+});
+
 describe('Bestellung ansehen und stornieren', () => {
   it('findet sie nur mit passender E-Mail und Nummer', async () => {
     const { id, code } = await book(['D-9']);
@@ -143,6 +176,8 @@ describe('Plätze auf Anfrage', () => {
     expect((await ask('D-9')).status).toBe(400);
     expect(await seatsTaken()).toEqual([]);
     expect(s.mail.map((m) => m.to)).toEqual(['mia@example.org', 'team@example.org']);
+    // Sonst ließe sich beliebiger Text an fremde Adressen schicken
+    expect(s.mail[0].text).not.toContain('Begleitung');
     const admin = { cookie: s.login('admin') };
     const [r] = (await s.call('GET', '/api/staff/requests', undefined, admin)).body;
     expect(r).toMatchObject({ seat: 'A-1', status: 'open' });
@@ -163,6 +198,11 @@ describe('Rechte', () => {
       expect((await s.call(method, url, undefined, { cookie: presale })).status, url).toBe(403);
     }
   });
+  it('verrät die Belegung versteckter Termine auch nicht über die Live-Verbindung', async () => {
+    s.db.run('UPDATE events SET is_live = 0');
+    expect((await s.call('GET', '/api/shows/1/live')).status).toBe(404);
+    expect((await s.call('GET', '/api/shows/1/live', undefined, { cookie: s.login('presale') })).status).toBe(404);
+  });
   it('trennt Kasse und Verwaltung', async () => {
     const pos = { cookie: s.login('pos') };
     const admin = { cookie: s.login('admin') };
@@ -181,8 +221,8 @@ describe('Rechte', () => {
   });
   it('setzt ein geschütztes Cookie und beendet die Sitzung', async () => {
     const res = await s.call('POST', '/api/session', { username: 'ADMIN', password: 'ein langes Passwort' });
-    expect(res.headers['set-cookie']).toMatch(/^__Host-bev=.*HttpOnly.*Secure.*SameSite=Strict/);
-    const cookie = res.headers['set-cookie'].split(';')[0];
+    for (const c of res.headers['set-cookie']) expect(c).toMatch(/^__Host-bev.*HttpOnly.*Secure.*SameSite=Strict/);
+    const cookie = res.headers['set-cookie'][0].split(';')[0];
     // In der Datenbank liegt nur der Hash
     expect(s.db.all('SELECT id FROM sessions').some((x) => cookie.includes(x.id))).toBe(false);
     expect((await s.call('GET', '/api/session', undefined, { cookie })).body.user).toEqual({ username: 'admin', role: 'admin' });
@@ -202,6 +242,27 @@ describe('Rechte', () => {
     for (let i = 0; i < 10; i += 1) await s.call('POST', '/api/session', wrong);
     expect((await s.call('POST', '/api/session', { ...wrong, password: 'ein langes Passwort' })).status).toBe(429);
   }, 20_000); // jeder Versuch rechnet absichtlich lange
+  it('zählt auch gleichzeitige Versuche', async () => {
+    const results = await Promise.all(Array.from({ length: 24 }, () => s.call('POST', '/api/session', { username: 'admin', password: 'falsch' })));
+    expect(results.filter((r) => r.status === 401)).toHaveLength(20);
+  }, 20_000);
+  it('sperrt bekannte Geräte nicht mit aus, bis das Passwort wechselt', async () => {
+    const right = { username: 'pos', password: 'ein langes Passwort' };
+    const first = await s.call('POST', '/api/session', right);
+    const cookie = [first.headers['set-cookie']].flat().map((c) => c.split(';')[0]).find((c) => c.startsWith('__Host-bev-g'));
+    await Promise.all(Array.from({ length: 20 }, () => s.call('POST', '/api/session', { username: 'pos', password: 'falsch' })));
+    expect((await s.call('POST', '/api/session', right)).status).toBe(429);
+    expect((await s.call('POST', '/api/session', right, { cookie })).status).toBe(200);
+    s.db.run("UPDATE users SET password = ? WHERE username = 'pos'", await hashPassword('ein neues Passwort'));
+    expect((await s.call('POST', '/api/session', { ...right, password: 'ein neues Passwort' }, { cookie })).status).toBe(429);
+  }, 30_000);
+  it('begrenzt gleichzeitige Passwortprüfungen, damit die Seite erreichbar bleibt', async () => {
+    const results = await Promise.all(Array.from({ length: 40 }, (_, i) => s.call('POST', '/api/session', { username: `wer${i}`, password: 'falsch' })));
+    expect(results.filter((r) => r.status === 503)).toHaveLength(8); // zwei rechnen, dreißig warten
+  }, 20_000);
+  it('beendet halbe Anfragen', () => {
+    expect(s.app.server.requestTimeout).toBeGreaterThan(0);
+  });
   it('sendet Schutz-Header', async () => {
     const { headers } = await s.call('GET', '/api/program');
     expect(headers['content-security-policy']).toMatch(/default-src 'none'.*frame-ancestors 'none'/);
@@ -234,6 +295,25 @@ describe('Abendkasse', () => {
     const res = await s.call('POST', '/api/orders', { showId: 1, paid: true, note: 'Stammgast', consent: true, seats: [{ seat: 'D-9', type: 1 }], customer: { name: 'Abend', surname: 'Kasse' } }, pos);
     expect(res.body.status).toBe(5);
     expect(await desk()).toMatchObject([{ note: 'Stammgast', tickets: [{ paid: true }] }]);
+  });
+
+  it('verkauft auch viele Karten nacheinander und unabhängig von Gästen im selben WLAN', async () => {
+    const from = '10.8.8.8';
+    for (let i = 0; i < 20; i += 1) await s.call('POST', '/api/orders', {}, { from });
+    expect((await s.call('POST', '/api/orders', {}, { from })).status).toBe(429);
+    for (let i = 5; i < 27; i += 1) {
+      const body = { showId: 1, paid: true, consent: true, seats: [{ seat: `${i < 16 ? 'E' : 'F'}-${i < 16 ? i : i - 11}`, type: 1 }], customer: { name: 'Abend', surname: 'Kasse' } };
+      expect((await s.call('POST', '/api/orders', body, { ...pos, from })).status).toBe(201);
+    }
+  });
+
+  it('kassiert nur den Betrag, der angezeigt wurde', async () => {
+    const { id } = await book(['D-9', 'D-10']);
+    const [first] = (await desk())[0].tickets;
+    await act('PATCH', `/tickets/${first.id}`, { type: 2 }); // zweite Kasse gibt Ermäßigung
+    expect((await act('POST', `/tickets/${first.id}/pay`, { amount: 1500 })).status).toBe(409);
+    expect((await act('POST', `/orders/${id}/pay`, { amount: 3000 })).body.error).toMatch(/25,00/);
+    expect((await act('POST', `/orders/${id}/pay`, { amount: 2500 })).body.tickets.every((t) => t.paid)).toBe(true);
   });
 
   it('nimmt Zahlungen an und schützt bezahlte Karten', async () => {

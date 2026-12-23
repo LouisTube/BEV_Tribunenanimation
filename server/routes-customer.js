@@ -1,3 +1,4 @@
+import { normalizeIP } from '@fastify/rate-limit';
 import { onRequest } from '../shared/plan.js';
 import { UserError, notFound } from './errors.js';
 import { mails } from './mail.js';
@@ -13,6 +14,10 @@ export async function customerRoutes(app, { db, config, booking, live, send, cap
   const human = (req) => {
     if (!isStaff(req.user) && !captcha.verify(req.body.captcha)) throw new UserError(400, 'Die Sicherheitsprüfung ist abgelaufen. Bitte versuche es noch einmal.', { retry: true });
   };
+  /** Niemand soll über die Seite ein fremdes Postfach mit Mails füllen können. */
+  const noFlood = (sql, address, max) => {
+    if (Number(db.get(sql, address).n) >= max) throw new UserError(409, 'Zu dieser E-Mail-Adresse sind noch zu viele Vorgänge offen. Schau bitte in dein Postfach oder wende dich an den Veranstalter.');
+  };
   const orderKey = (req) => {
     const key = req.headers['x-order'];
     if (typeof key !== 'string' || !/^[A-Za-z0-9_-]{32}$/.test(key)) throw notFound('Die Bestellung');
@@ -23,7 +28,7 @@ export async function customerRoutes(app, { db, config, booking, live, send, cap
   const publicUser = (user) => user && { username: user.username, role: user.role };
   app.get('/session', async (req) => ({ user: publicUser(req.user) }));
   app.post('/session', { schema: { body: object({ username: line(80, 1), password: { type: 'string', minLength: 1, maxLength: 200 } }) }, ...perIp(10, '5 minutes') },
-    async (req, reply) => ({ user: await sessions.login(reply, req.body.username, req.body.password) }));
+    async (req, reply) => ({ user: await sessions.login(req, reply, req.body.username, req.body.password) }));
   app.delete('/session', async (req, reply) => {
     sessions.logout(req, reply);
     return { ok: true };
@@ -53,11 +58,15 @@ export async function customerRoutes(app, { db, config, booking, live, send, cap
     };
   });
 
+  /** Versteckte und geschlossene Termine sehen nur Verwaltung und Abendkasse. */
+  const mustBeVisible = (show, user) => {
+    if (user?.role === 'admin' || user?.role === 'pos') return;
+    if (!booking.isOpen(show) || !db.get('SELECT is_live FROM events WHERE id = ?', show.event_id).is_live) throw notFound('Den Termin');
+  };
   app.get('/shows/:id', { schema: { params: object({ id: idText }) } }, async (req) => {
     const show = booking.getShow(Number(req.params.id));
-    const event = db.get('SELECT is_live FROM events WHERE id = ?', show.event_id);
-    const staff = req.user?.role === 'admin' || req.user?.role === 'pos';
-    if (!show.plan || !(staff || (event.is_live && booking.isOpen(show)))) throw notFound('Den Termin');
+    if (!show.plan) throw notFound('Den Termin');
+    mustBeVisible(show, req.user);
     return {
       plan: JSON.parse(show.plan),
       taken: booking.taken(show.id),
@@ -67,10 +76,11 @@ export async function customerRoutes(app, { db, config, booking, live, send, cap
 
   app.get('/shows/:id/live', { schema: { params: object({ id: idText }) } }, (req, reply) => {
     const show = booking.getShow(Number(req.params.id));
+    mustBeVisible(show, req.user);
     reply.hijack();
     const res = reply.raw;
     res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-store', 'x-accel-buffering': 'no', 'x-content-type-options': 'nosniff' });
-    if (!live.join(show.id, req.ip, res)) res.end('retry: 60000\n\n');
+    if (!live.join(show.id, normalizeIP(req.ip), res)) res.end('retry: 60000\n\n');
   });
 
   app.get('/media/:hash', { schema: { params: object({ hash: { type: 'string', pattern: '^[0-9a-f]{64}$' } }) } }, async (req, reply) => {
@@ -92,14 +102,17 @@ export async function customerRoutes(app, { db, config, booking, live, send, cap
         consent: { const: true },
         note: text(2000),
         paid: { type: 'boolean' },
+        total: { type: 'integer', minimum: 0 },
         captcha: captchaSchema,
       }, ['showId', 'seats', 'customer', 'consent']),
     },
-    ...perIp(20, '10 minutes'),
+    // An der Kasse kommen am Abend viele Verkäufe von einer Adresse
+    ...perIp((req) => (isStaff(req.user) ? 300 : 20), '10 minutes'),
   }, async (req, reply) => {
     const { body, user } = req;
     if (!isStaff(user) && !body.customer.email) throw new UserError(400, 'Bitte gib deine E-Mail-Adresse an.');
     human(req);
+    if (!isStaff(user)) noFlood('SELECT count(*) AS n FROM orders WHERE status = 1 AND email = ? COLLATE NOCASE', body.customer.email, 5);
     const order = booking.create(body, user);
     const mail = isStaff(user) ? mails.confirmed : mails.confirm;
     if (user?.role !== 'pos') send(mail(order, config.publicUrl));
@@ -137,6 +150,7 @@ export async function customerRoutes(app, { db, config, booking, live, send, cap
     ...perIp(5, '10 minutes'),
   }, async (req, reply) => {
     human(req);
+    noFlood("SELECT count(*) AS n FROM requests WHERE status = 'open' AND email = ? COLLATE NOCASE", req.body.customer.email, 10);
     const { showId, seat: place, customer: c, message } = req.body;
     const show = booking.getShow(showId);
     const event = db.get('SELECT * FROM events WHERE id = ?', show.event_id);

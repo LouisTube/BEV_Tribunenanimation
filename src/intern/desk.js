@@ -69,6 +69,7 @@ export async function deskPage({ user, say, args: [showId] }) {
     try {
       return await act(...args);
     } catch (error) {
+      await refresh({ own: true }).catch(() => render()); // Anzeige passt sonst nicht mehr zum Stand auf dem Server
       say(error.message);
       return null;
     }
@@ -146,7 +147,7 @@ export async function deskPage({ user, say, args: [showId] }) {
         : pos && types.length > 1 ? typeSelect(types, t.typeId, `Preis für ${name}`, (type) => attempt('PATCH', `/tickets/${t.id}`, { type }))
           : el('span', {}, `${t.typeName}, ${money(t.price)}`),
       !t.paid && el('div', { class: 'row' },
-        pos && el('button', { class: 'btn outline small', type: 'button', onclick: (e) => { e.target.disabled = true; attempt('POST', `/tickets/${t.id}/pay`); } }, 'Bezahlt'),
+        pos && el('button', { class: 'btn outline small', type: 'button', onclick: (e) => { e.target.disabled = true; attempt('POST', `/tickets/${t.id}/pay`, { amount: t.price }); } }, 'Bezahlt'),
         !pos && el('button', { class: 'btn outline small', type: 'button', 'aria-pressed': String(moving?.id === t.id), onclick: () => { moving = moving?.id === t.id ? null : t; render(); } }, moving?.id === t.id ? 'Neuen Platz im Plan antippen' : 'Umsetzen'),
         !last && confirmButton('Stornieren', `${name} stornieren?`, 'Ja, stornieren', () => act('POST', `/tickets/${t.id}/cancel`))));
   }
@@ -172,8 +173,8 @@ export async function deskPage({ user, say, args: [showId] }) {
       fees.length > 0 && line('Stornogebühren', money(sum(fees, 'fee'))),
       paid > 0 && line('Schon bezahlt', `−${money(paid)}`),
       line('Offen', money(due), true),
-      pos && due > 0 && el('button', { class: 'btn primary wide', type: 'button', onclick: (e) => { e.target.disabled = true; attempt('POST', `/orders/${o.id}/pay`, undefined, `${money(due)} kassiert.`).then((ok) => { if (!ok) e.target.disabled = false; }); } }, `${money(due)} kassieren`),
-      el('div', { class: 'field' }, el('label', { for: 'note' }, 'Notiz'), note, el('button', { class: 'btn outline small', type: 'button', onclick: () => { note.defaultValue = note.value; attempt('PATCH', `/orders/${o.id}/note`, { note: note.value }, 'Notiz gespeichert.'); } }, 'Notiz speichern')),
+      pos && due > 0 && el('button', { class: 'btn primary wide', type: 'button', onclick: (e) => { e.target.disabled = true; attempt('POST', `/orders/${o.id}/pay`, { amount: due }, `${money(due)} kassiert.`); } }, `${money(due)} kassieren`),
+      el('div', { class: 'field' }, el('label', { for: 'note' }, 'Notiz'), note, el('button', { class: 'btn outline small', type: 'button', onclick: () => { const [box, text] = [note, note.value]; attempt('PATCH', `/orders/${o.id}/note`, { note: text }, 'Notiz gespeichert.').then((ok) => { if (ok) box.defaultValue = text; }); } }, 'Notiz speichern')),
       !active.some((t) => t.paid) && confirmButton('Bestellung stornieren', 'Alle Karten dieser Bestellung stornieren?', 'Ja, stornieren', async () => {
         const done = await act('POST', `/orders/${o.id}/cancel`);
         const fee = sum(done.tickets, 'fee');
@@ -190,7 +191,7 @@ export async function deskPage({ user, say, args: [showId] }) {
     const bind = (key) => ({ value: buyer[key], required: false, maxlength: 80, autocomplete: 'off', onInput: (v) => { buyer[key] = v; } });
     const sell = async (paid) => {
       const order = await api('POST', '/orders', {
-        showId: data.show.id, consent: true, seats: seats.map(([seat, t]) => ({ seat, type: t.id })), ...(pos && { paid }),
+        showId: data.show.id, consent: true, total, seats: seats.map(([seat, t]) => ({ seat, type: t.id })), ...(pos && { paid }),
         customer: { name: buyer.name.trim() || 'Abendkasse', surname: buyer.surname.trim() || 'Verkauf', phone: buyer.phone.trim() },
       });
       Object.assign(buyer, { name: '', surname: '', phone: '' });
@@ -201,7 +202,7 @@ export async function deskPage({ user, say, args: [showId] }) {
     const { node, submit } = form([
       field('b-name', 'Vorname (freiwillig)', bind('name')), field('b-surname', 'Nachname (freiwillig)', bind('surname')), field('b-phone', 'Telefon (freiwillig)', { ...bind('phone'), type: 'tel' }),
     ], pos ? `${money(total)} kassieren` : 'Buchen, zahlt später', () => sell(pos));
-    if (pos) submit.after(el('button', { class: 'btn outline wide', type: 'button', onclick: () => sell(false).catch((e) => say(e.message)) }, 'Nur reservieren'));
+    if (pos) submit.after(el('button', { class: 'btn outline wide', type: 'button', onclick: (e) => { e.target.disabled = true; sell(false).catch((error) => { e.target.disabled = false; say(error.message); }); } }, 'Nur reservieren'));
     return [
       el('h2', { tabindex: '-1' }, 'Neue Bestellung'),
       el('ul', { class: 'tickets' }, seats.map(([id, t]) => el('li', {}, el('b', {}, seatName(id)),

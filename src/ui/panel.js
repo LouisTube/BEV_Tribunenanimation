@@ -125,7 +125,10 @@ export function createPanel(root, store, { settings, events, user, onShow, onEve
     if (next === show && store.selected().length) return go('seats');
     button.disabled = true;
     try {
-      await onShow(next);
+      if (!(await onShow(next))) {
+        button.disabled = false;
+        return undefined;
+      }
       show = next;
       return go('seats');
     } catch (error) {
@@ -224,7 +227,7 @@ export function createPanel(root, store, { settings, events, user, onShow, onEve
   async function send() {
     sending = true;
     try {
-      const body = { showId: show.id, seats: store.seats(), customer: customerOf(contact), consent: true };
+      const body = { showId: show.id, seats: store.seats(), total: store.total(), customer: customerOf(contact), consent: true };
       if (!staff) body.captcha = await takeCaptcha();
       setOrder(await api('POST', '/orders', body));
       sending = false;
@@ -232,12 +235,20 @@ export function createPanel(root, store, { settings, events, user, onShow, onEve
       onOrder(order, { isNew: true });
       go('ticket');
     } catch (error) {
+      // Abgebrochen, bevor die Antwort da war? Sind die Plätze jetzt vergeben, kam die Bestellung noch an.
+      const now = error.status === 0 && (await api('GET', `/shows/${show.id}`).catch(() => null));
+      const arrived = now && store.selected().every((s) => now.taken.includes(s.id));
       sending = false;
       if (!staff) prepareCaptcha();
       if (error.data?.taken) {
         store.setTaken([...store.taken, ...error.data.taken]);
         go('seats');
         onSay(`${error.message} Such dir dafür andere aus.`);
+        return;
+      }
+      if (arrived) {
+        store.clear();
+        open('request', 'Verbindung abgebrochen', el('p', {}, `Deine Plätze sind jetzt vergeben, die Bestellung ist also wahrscheinlich angekommen. ${staff ? 'Suche sie bitte im internen Bereich' : 'Schau bitte in dein E-Mail-Postfach'}, bevor du es noch einmal versuchst.`), back());
         return;
       }
       throw error;
@@ -272,6 +283,7 @@ export function createPanel(root, store, { settings, events, user, onShow, onEve
 
   // ---- Seiten ohne Verlauf
   function showOrder(next, code = '') {
+    if (show?.id !== next.show.id) show = null; // der Saal zeigt jetzt den Termin der Bestellung, nicht mehr den gewählten
     setOrder(next);
     open('order', `Bestellung ${order.code}`, orderPage(code), el('button', { class: 'link', type: 'button', onclick: () => { restart(); onHome(); } }, 'Zur Startseite'));
   }
@@ -336,6 +348,7 @@ export function createPanel(root, store, { settings, events, user, onShow, onEve
   return {
     get step() { return page === 'route' ? step : page; },
     get show() { return show; },
+    get sending() { return sending; },
     go, find, showOrder, request, focus, chooseEvent, restart,
   };
 }

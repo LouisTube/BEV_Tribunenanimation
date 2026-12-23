@@ -17,11 +17,25 @@ export async function api(method, path, body, { order } = {}) {
   return data;
 }
 
-/** Belegung eines Termins mitlesen. Der Browser verbindet sich nach Aussetzern von selbst neu. */
+/**
+ * Belegung eines Termins mitlesen. Nach Funklöchern verbindet sich der Browser selbst neu, nach einer Fehlerantwort
+ * (Neustart hinter dem Webserver, zu viele Anfragen) gibt er dagegen auf: dann hier noch einmal versuchen.
+ */
 export function watchShow(showId, onTaken) {
-  const source = new EventSource(`/api/shows/${showId}/live`);
-  source.onmessage = (e) => onTaken(JSON.parse(e.data));
-  return () => source.close();
+  let source;
+  let timer;
+  const connect = () => {
+    source = new EventSource(`/api/shows/${showId}/live`);
+    source.onmessage = (e) => onTaken(JSON.parse(e.data));
+    source.onerror = () => {
+      if (source.readyState === EventSource.CLOSED) timer = setTimeout(connect, 15_000);
+    };
+  };
+  connect();
+  return () => {
+    clearTimeout(timer);
+    source.close();
+  };
 }
 
 /**

@@ -1,5 +1,5 @@
 import { BLOCKED, CATEGORY_NAME, checkPlan, forSale, onRequest, sameSeats, seatName, seatsOf } from '../shared/plan.js';
-import { BY_ADMIN, BY_EMAIL, BY_POS, BY_PRESALE, CANCELLED, MAX_SEATS, WAITING } from '../shared/order.js';
+import { BY_ADMIN, BY_EMAIL, BY_POS, BY_PRESALE, CANCELLED, MAX_SEATS, WAITING, money } from '../shared/order.js';
 import { SETTINGS } from '../shared/settings.js';
 import { notFound, UserError } from './errors.js';
 import { code, same, token } from './secrets.js';
@@ -71,9 +71,9 @@ export function createBooking(db, { now = Date.now, onChange = () => {} } = {}) 
 
   /**
    * Bestellung anlegen. `actor` ist die angemeldete Person oder null für Kunden.
-   * Preise kommen aus der Datenbank; ein doppelter Platz scheitert spätestens am eindeutigen Index.
+   * Preise kommen aus der Datenbank, `total` ist die angezeigte Summe zum Vergleich. Ein doppelter Platz scheitert spätestens am eindeutigen Index.
    */
-  function create({ showId, seats, customer, note = '', paid = false }, actor = null) {
+  function create({ showId, seats, customer, note = '', paid = false, total }, actor = null) {
     const role = actor?.role ?? 'customer';
     const wanted = new Map(seats.map((s) => [s.seat, s.type]));
     if (wanted.size !== seats.length) throw new UserError(400, 'Ein Platz ist doppelt ausgewählt.');
@@ -109,6 +109,9 @@ export function createBooking(db, { now = Date.now, onChange = () => {} } = {}) 
       if (busy.length) {
         throw new UserError(409, busy.length > 1 ? 'Einige Plätze sind inzwischen vergeben.' : `${seatName(busy[0])} ist inzwischen vergeben.`, { taken: busy });
       }
+
+      const sum = rows.reduce((s, r) => s + r.type.price, 0);
+      if (total !== undefined && total !== sum) throw new UserError(409, `Die Preise haben sich geändert, die Plätze kosten jetzt ${money(sum)}. Lade die Seite bitte neu und wähle noch einmal.`);
 
       const time = now();
       const status = { customer: WAITING, presale: BY_PRESALE, admin: BY_ADMIN, pos: BY_POS }[role];
@@ -218,9 +221,15 @@ export function createBooking(db, { now = Date.now, onChange = () => {} } = {}) 
     return o;
   }
 
-  function payTicket(ticketId, username) {
+  /** Eine zweite Kasse kann inzwischen kassiert oder die Preisart geändert haben: Dann stimmt der verlangte Betrag nicht. */
+  const checkAmount = (asked, due) => {
+    if (asked !== undefined && asked !== due) throw new UserError(409, `Der Betrag hat sich geändert: Offen sind jetzt ${money(due)}.`);
+  };
+
+  function payTicket(ticketId, username, amount) {
     const t = db.tx(() => {
       const ticket = openTicket(ticketId);
+      checkAmount(amount, ticket.price);
       if (getOrder(ticket.order_id).status === WAITING) verifyAtDesk(ticket.order_id);
       db.run('UPDATE tickets SET paid_at = ?, paid_by = ? WHERE id = ?', now(), username, ticketId);
       return ticket;
@@ -230,10 +239,11 @@ export function createBooking(db, { now = Date.now, onChange = () => {} } = {}) 
   }
 
   /** Alle offenen Karten samt Stornogebühren kassieren. Bei stornierten Karten bedeutet `paid_at`: Gebühr bezahlt. */
-  function payOrder(id, username) {
+  function payOrder(id, username, amount) {
     const o = db.tx(() => {
       const order = getOrder(id);
       if (order.status === CANCELLED) throw new UserError(409, 'Diese Bestellung ist storniert.');
+      checkAmount(amount, order.tickets.reduce((s, t) => s + (t.paid ? 0 : t.cancelled ? t.fee : t.price), 0));
       if (order.status === WAITING) verifyAtDesk(id);
       const { changes } = db.run(
         'UPDATE tickets SET paid_at = ?, paid_by = ? WHERE order_id = ? AND paid_at IS NULL AND (cancelled_at IS NULL OR fee > 0)', now(), username, id,

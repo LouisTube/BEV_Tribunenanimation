@@ -238,7 +238,7 @@ export async function ordersPage({ args: [kind, id] }) {
   const render = () => {
     const terms = search.trim().toLowerCase().split(/\s+/);
     const found = orders.filter((o) => (status === '' || o.status === Number(status)) && terms.every((t) => `${o.name} ${o.surname} ${o.code}`.toLowerCase().includes(t)));
-    counter.textContent = found.length === 1 ? '1 Bestellung' : `${found.length} Bestellungen`;
+    counter.textContent = `${found.length === 1 ? '1 Bestellung' : `${found.length} Bestellungen`}${orders.length === 5000 ? ' unter den neuesten 5000. Ältere findest du, wenn du einen Termin wählst.' : ''}`;
     // Lange Listen in Portionen, sonst baut der Browser tausende Zeilen für eine Suche
     box.replaceChildren(table(['Nummer', 'Name', 'Termin', 'Status', 'Bestellt am'], found.slice(0, 300), (o) => [o.code, `${o.surname}, ${o.name}`, `${o.eventName}, ${o.showName}`, badge(o.status), stamp(o.createdAt)], { href: (o) => `#/bestellung/${o.id}`, empty: 'Keine Bestellung gefunden.' }),
       found.length > 300 ? el('p', { class: 'note' }, 'Gezeigt werden die neuesten 300. Suche nach Name oder Nummer, um weiter einzugrenzen.') : '');

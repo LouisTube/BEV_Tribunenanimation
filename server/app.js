@@ -1,7 +1,7 @@
 import { existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import cookie from '@fastify/cookie';
-import rateLimit from '@fastify/rate-limit';
+import rateLimit, { normalizeIP } from '@fastify/rate-limit';
 import serveStatic from '@fastify/static';
 import Fastify from 'fastify';
 import { createBooking } from './booking.js';
@@ -29,6 +29,7 @@ export async function buildApp({ db, config, now = Date.now, mailer, captcha = c
     logger: logger && { level: 'warn' }, // einzelne Anfragen (Stufe „info“) bleiben unprotokolliert
     trustProxy: config.trustProxy,
     bodyLimit: 64 * 1024,
+    requestTimeout: 120_000, // Fastify schaltet die Grenze von Node sonst ab, halbe Anfragen blieben ewig offen
     // Unbekannte Felder ablehnen und nichts stillschweigend umwandeln
     ajv: { customOptions: { removeAdditional: false, coerceTypes: false, allErrors: false } },
   });
@@ -43,6 +44,8 @@ export async function buildApp({ db, config, now = Date.now, mailer, captcha = c
   await app.register(rateLimit, {
     max: 300,
     timeWindow: '1 minute',
+    // Angemeldete zählen je Zugang, damit sich Kasse und Gäste im selben WLAN nicht gegenseitig bremsen
+    keyGenerator: (req) => (req.user ? `Zugang ${req.user.id}` : normalizeIP(req.ip)),
     errorResponseBuilder: () => new UserError(429, 'Das waren zu viele Anfragen. Bitte warte kurz und versuche es noch einmal.'),
   });
 
@@ -98,8 +101,12 @@ export async function buildApp({ db, config, now = Date.now, mailer, captcha = c
   app.setNotFoundHandler((req, reply) => reply.code(404).send({ error: 'Diese Seite gibt es nicht.' }));
 
   const timer = setInterval(() => {
-    booking.expire();
-    sessions.clean();
+    try {
+      booking.expire();
+      sessions.clean();
+    } catch (error) {
+      app.log.error(error); // Datenbank gerade gesperrt oder Platte voll: beim nächsten Mal wieder, statt den Server zu beenden
+    }
   }, 30_000);
   timer.unref();
   // Offene Live-Verbindungen vor dem Schließen beenden, sonst wartet der Server auf sie

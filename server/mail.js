@@ -33,13 +33,15 @@ const ticketLines = (tickets) => {
 };
 // Hinter dem # steht nichts in Serverprotokollen oder Referrern.
 export const orderLink = (base, o, withCode = false) => `${base}/bestellung#${o.id}${withCode ? `.${o.verification}` : ''}`;
+/** Hinter Punkten im Namen eine Lücke: Mailprogramme machen sonst aus „www.beispiel.de“ als Vorname einen Link an fremde Adressen. */
+const greeting = (o) => `Hallo ${o.name.replace(/\.(?=\p{L}{2})/gu, '. ')},`;
 const signature = 'Bühnenersatzverkehr Theaterlinie 49 e.V.';
 
 export const mails = {
   confirm: (o, base) => ({
     to: o.email,
     subject: `Bitte bestätige deine Bestellung ${o.code}`,
-    text: `Hallo ${o.name},
+    text: `${greeting(o)}
 
 bitte bestätige deine Bestellung mit diesem Code: ${o.verification}
 
@@ -58,7 +60,7 @@ ${signature}`,
   confirmed: (o, base) => ({
     to: o.email,
     subject: `Deine Karten für ${o.event_name}, Bestellung ${o.code}`,
-    text: `Hallo ${o.name},
+    text: `${greeting(o)}
 
 deine Bestellung ${o.code} ist bestätigt.
 
@@ -75,7 +77,7 @@ ${signature}`,
   cancelled: (o) => ({
     to: o.email,
     subject: `Bestellung ${o.code} storniert`,
-    text: `Hallo ${o.name},
+    text: `${greeting(o)}
 
 deine Bestellung ${o.code} ist storniert.
 
@@ -83,17 +85,15 @@ ${showLines(o)}
 
 ${signature}`,
   }),
+  // Ohne die Nachricht: Die Adresse ist ungeprüft, sonst ließe sich beliebiger Text an Fremde schicken
   requested: (r) => ({
     to: r.email,
     subject: `Deine Anfrage ${r.code}`,
-    text: `Hallo ${r.name},
+    text: `${greeting(r)}
 
 wir haben deine Anfrage erhalten und melden uns bei dir. Der Platz ist noch nicht fest gebucht.
 
 ${showLines(r)}${r.seat ? `\n${seatName(r.seat)}` : ''}
-
-Deine Nachricht:
-${r.message}
 
 ${signature}`,
   }),

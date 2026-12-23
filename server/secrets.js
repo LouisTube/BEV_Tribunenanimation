@@ -1,8 +1,25 @@
 import { createHash, createHmac, randomBytes, randomInt, scrypt, timingSafeEqual } from 'node:crypto';
 import { promisify } from 'node:util';
+import { UserError } from './errors.js';
 
-const derive = promisify(scrypt);
+const compute = promisify(scrypt);
 const COST = { N: 2 ** 15, r: 8, p: 3, maxmem: 64 * 1024 * 1024 };
+
+/** Höchstens zwei Passwörter gleichzeitig: Node hat vier Hilfsfäden, und die liefern auch die Dateien der Seite aus. */
+let running = 0;
+const queue = [];
+async function derive(...args) {
+  if (queue.length >= 30) throw new UserError(503, 'Gerade melden sich zu viele gleichzeitig an. Bitte versuche es gleich noch einmal.');
+  if (running < 2) running += 1;
+  else await new Promise((free) => { queue.push(free); });
+  try {
+    return await compute(...args);
+  } finally {
+    const next = queue.shift();
+    if (next) next();
+    else running -= 1;
+  }
+}
 
 export const token = () => randomBytes(24).toString('base64url');
 export const sha256 = (data) => createHash('sha256').update(data).digest('hex');

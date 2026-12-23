@@ -99,21 +99,27 @@ function pick(id) {
 }
 
 let unwatch = () => {};
-/** Termin laden und seine Belegung mitlesen */
+let loads = 0;
+/** Termin laden und seine Belegung mitlesen. @returns false, wenn inzwischen etwas anderes gewählt wurde */
 async function loadShow({ id }) {
+  const mine = (loads += 1);
   const data = await api('GET', `/shows/${id}`);
+  if (mine !== loads) return false;
   unwatch();
   store.setShow({ hall: hallFor(data.plan), taken: data.taken, types: data.types });
   unwatch = watchShow(id, (taken) => {
     const lost = store.setTaken(taken);
-    if (lost.length) say(`Gerade vergeben: ${lost.map(seatName).join('; ')}. Such dir dafür einen anderen Platz aus.`);
+    // Während des Absendens sind das die eigenen Plätze; ob es geklappt hat, sagt gleich die Antwort
+    if (lost.length && !panel.sending) say(`Gerade vergeben: ${lost.map(seatName).join('; ')}. Such dir dafür einen anderen Platz aus.`);
   });
+  return true;
 }
 
 /** Die Adresse zeigt auf die offene Bestellung, damit Neuladen und Lesezeichen funktionieren. */
 function onOrder(order, { isNew = false } = {}) {
   history.replaceState(null, '', order ? `/bestellung#${order.id}` : `/${location.search}`);
-  if (order && !isNew && panel?.show?.id !== order.show.id) loadShow(order.show).then(() => store.setOwn(order.status ? order.tickets.map((t) => t.seat) : []), () => {});
+  if (!order) loads += 1; // ein noch ladender Termin einer verlassenen Bestellung zählt nicht mehr
+  else if (!isNew && panel?.show?.id !== order.show.id) loadShow(order.show).then((ok) => ok && store.setOwn(order.status ? order.tickets.map((t) => t.seat) : []), () => {});
 }
 
 async function openLinkedOrder() {

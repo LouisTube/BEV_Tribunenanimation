@@ -64,7 +64,7 @@ export async function staffRoutes(app, { db, config, booking, live, send, sha256
         db.all('SELECT * FROM orders WHERE show_id = ? AND status > 0 ORDER BY surname COLLATE NOCASE, name COLLATE NOCASE', show.id)
           .map((o) => [o.id, { id: o.id, code: o.code, status: o.status, name: o.name, surname: o.surname, email: o.email, phone: o.phone, note: o.note, bookedBy: o.booked_by, createdAt: o.created_at, tickets: [] }]),
       );
-      for (const t of db.all('SELECT * FROM tickets WHERE show_id = ? ORDER BY id', show.id)) {
+      for (const t of db.all('SELECT t.* FROM orders o JOIN tickets t ON t.order_id = o.id WHERE o.show_id = ? AND o.status > 0 ORDER BY t.id', show.id)) {
         orders.get(t.order_id)?.tickets.push({
           id: t.id, seat: t.seat, category: t.category, typeId: t.type_id, typeName: t.type_name, price: t.price, paid: t.paid_at !== null, cancelled: t.cancelled_at !== null, fee: t.fee,
         });
@@ -97,8 +97,10 @@ export async function staffRoutes(app, { db, config, booking, live, send, sha256
 
   // ---- Nur Abendkasse: Geld annehmen
   area(['pos'], (r) => {
-    r.post('/tickets/:id/pay', { schema: { params } }, async (req) => fullOrder(booking.payTicket(num(req), req.user.username)));
-    r.post('/orders/:id/pay', { schema: { params: orderParams } }, async (req) => fullOrder(booking.payOrder(req.params.id, req.user.username)));
+    // `amount` ist der Betrag, den die Kasse gerade anzeigt
+    const body = optional(object({ amount: { type: 'integer', minimum: 0 } }, []));
+    r.post('/tickets/:id/pay', { schema: { params, body } }, async (req) => fullOrder(booking.payTicket(num(req), req.user.username, req.body?.amount)));
+    r.post('/orders/:id/pay', { schema: { params: orderParams, body } }, async (req) => fullOrder(booking.payOrder(req.params.id, req.user.username, req.body?.amount)));
   });
 
   // ---- Nur Verwaltung
